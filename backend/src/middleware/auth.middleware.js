@@ -34,6 +34,34 @@ async function requireAuth(req, _res, next) {
 }
 
 /**
+ * For routes open to guests (e.g. checkout). No Authorization header: continue
+ * as a guest. A valid token for an active user: attach req.user, as requireAuth
+ * does. A token that is invalid or expired: 401, so the client refreshes it and
+ * retries instead of the request silently going through as a guest.
+ */
+async function optionalAuth(req, res, next) {
+  const header = req.headers.authorization || "";
+  if (!header) return next();
+  const [scheme, token] = header.split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return next(ApiError.unauthorized("Missing or invalid Authorization header"));
+  }
+  try {
+    let decoded;
+    try {
+      decoded = tokenService.verifyAccessToken(token);
+    } catch {
+      return next(ApiError.unauthorized("Invalid or expired access token"));
+    }
+    const user = await prisma.user.findUnique({ where: { id: decoded.sub } });
+    if (user && user.status === "ACTIVE") req.user = user;
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+}
+
+/**
  * requireRole("SUPER_ADMIN") — allows only listed roles.
  * SUPER_ADMIN always passes (superset).
  */
@@ -71,4 +99,4 @@ function scopeToNation(req, _res, next) {
   }
 }
 
-module.exports = { requireAuth, requireRole, scopeToNation };
+module.exports = { requireAuth, optionalAuth, requireRole, scopeToNation };

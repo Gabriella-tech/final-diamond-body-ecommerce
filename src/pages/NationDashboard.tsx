@@ -57,21 +57,30 @@ export function NationDashboard() {
       const tok = localStorage.getItem("db_access_token");
       const headers: Record<string, string> = {};
       if (tok) headers["Authorization"] = `Bearer ${tok}`;
-      const res = await fetch(`${base}/admin/orders?limit=500&nationId=${nationId}`, { headers });
+      // Leaders: /leader/orders is scoped to their nation and returns an array.
+      // Admins: /admin/orders returns { orders, summary } for every nation, so keep
+      // this nation's by slug (the frontend's nation ids, e.g. "NTN001", are not
+      // database ids).
+      const isLeader = user.role === "nation";
+      const url = isLeader ? `${base}/leader/orders` : `${base}/admin/orders`;
+      const res = await fetch(url, { headers });
       if (res.ok) {
         const json = await res.json();
-        setApiOrders((json.data?.items || []).map((o: any) => ({
+        const rows: any[] = isLeader
+          ? (json.data || [])
+          : (json.data?.orders || []).filter((o: any) => o.nationSlug === nation.slug);
+        setApiOrders(rows.map((o: any) => ({
           id: o.id, date: o.createdAt, customerName: o.customerName, email: o.email,
           items: (o.items || []).map((it: any) => ({ productId: it.productId || "", name: it.name, price: Number(it.price), quantity: it.quantity })),
           total: Number(o.total), paymentStatus: o.paymentStatus === "PAID" ? "Paid" : "Unpaid",
           status: o.status, referralCode: o.referralCode || undefined,
-          nationId: o.nationId, nationName: o.nationName,
+          nationId, nationName: o.nationName,
         } as Order)));
       }
     } catch { /* unreachable */ }
   };
   fetchMyOrders();
-}, [nationId]);
+}, [nationId, nation.slug, user.role]);
 
 const myOrders = useMemo(() => {
   const local = orders.filter((o) => o.nationId === nationId);

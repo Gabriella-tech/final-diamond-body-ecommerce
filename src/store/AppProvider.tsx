@@ -144,7 +144,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const res = await fetch(`${base}/api/v1/admin/orders?limit=500`, { headers });
       if (res.ok) {
         const json = await res.json();
-        const backendOrders: Order[] = (json.data?.items || []).map((o: any) => ({
+        // GET /admin/orders responds with { orders, summary }
+        const backendOrders: Order[] = (json.data?.orders || []).map((o: any) => ({
           id: o.id, date: o.createdAt, orderNumber: o.orderNumber,
           userId: o.userId || "", customerName: o.customerName, email: o.email, phone: o.phone,
           address: { id: "", label: "Shipping", fullName: o.customerName, phone: o.phone, street: o.shippingStreet || "", city: o.shippingCity || "", state: o.shippingState || "", country: o.shippingCountry || "Nigeria" },

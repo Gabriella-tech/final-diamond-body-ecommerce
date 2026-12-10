@@ -3,15 +3,16 @@
 const router = require("express").Router();
 const { body } = require("express-validator");
 const validate = require("../middleware/validate.middleware");
-const { requireAuth } = require("../middleware/auth.middleware");
+const { requireAuth, optionalAuth } = require("../middleware/auth.middleware");
 const { uploadPaymentProof } = require("../services/upload.service");
 const c = require("../controllers/order.controller");
 
 // Create order — either as guest or as an authenticated member.
-// If Authorization header is present it will be attached to req.user later; for
-// guest checkouts the header is simply absent.
+// optionalAuth links the order to the logged-in user when a token is sent;
+// guest checkouts simply send no Authorization header.
 router.post(
   "/",
+  optionalAuth,
   [
     body("customerName").isString().trim().notEmpty(),
     body("email").isEmail().normalizeEmail(),

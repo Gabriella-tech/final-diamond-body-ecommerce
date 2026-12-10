@@ -35,7 +35,8 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
       const res = await fetch(`${base}/admin/orders?limit=500`, { headers });
       if (res.ok) {
         const json = await res.json();
-        const list: Order[] = (json.data?.items || []).map((o: any) => ({
+        // GET /admin/orders responds with { orders, summary }
+        const list: Order[] = (json.data?.orders || []).map((o: any) => ({
           id: o.id, date: o.createdAt,
           userId: o.userId || "", customerName: o.customerName, email: o.email, phone: o.phone,
           address: { id: "", label: "", fullName: o.customerName, phone: o.phone, street: o.shippingStreet || "", city: o.shippingCity || "", state: o.shippingState || "", country: o.shippingCountry || "Nigeria" },
