@@ -1,0 +1,68 @@
+// Cloudflare Worker for the Diamond Body API (Express). The site itself is the
+// diamond-body-frontend Worker (../wrangler.jsonc), which forwards /api/* and
+// /uploads/* here through a service binding. See CLOUDFLARE.md.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "diamond-body-api",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Custom domain for direct API access. The site itself reaches the API
+  // through diamond-body-frontend's service binding.
+  "routes": [
+    { "pattern": "prod.thediamondbody.com", "custom_domain": true }
+  ],
+  "workers_dev": false,
+
+  // Postgres via Hyperdrive. Create it with:
+  //   npx wrangler hyperdrive create diamond-body-db --connection-string="postgresql://..."
+  // and paste the id it prints here.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "bbd0c08a31f241d7a68c75528aa640ae"
+    }
+  ],
+
+  // Payment proof uploads. Create with: npx wrangler r2 bucket create diamond-body-uploads
+  "r2_buckets": [
+    {
+      "binding": "UPLOADS",
+      "bucket_name": "diamond-body-uploads"
+    }
+  ],
+
+  // Rate limits per client IP, counted across Cloudflare's network.
+  // period must be 10 or 60 seconds.
+  "ratelimits": [
+    {
+      "name": "API_RATE_LIMITER",
+      "namespace_id": "7341",
+      "simple": { "limit": 100, "period": 60 }
+    },
+    {
+      "name": "AUTH_RATE_LIMITER",
+      "namespace_id": "7342",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
+
+  // Non-secret settings. Secrets (JWT_*, RESEND_API_KEY) are set with
+  // `npx wrangler secret put NAME -c backend/wrangler.jsonc`, never here.
+  "vars": {
+    "NODE_ENV": "production",
+    "API_PREFIX": "/api/v1",
+    "CORS_ORIGINS": "https://thediamondbody.com,https://www.thediamondbody.com",
+    "FRONTEND_URL": "https://thediamondbody.com",
+    "JWT_ACCESS_EXPIRES_IN": "15m",
+    "JWT_REFRESH_EXPIRES_IN": "7d",
+    "JWT_RESET_EXPIRES_IN": "1h",
+    "BCRYPT_ROUNDS": "12",
+    "MAX_UPLOAD_SIZE_MB": "5",
+    "SMTP_FROM_NAME": "Diamond Body",
+    "SMTP_FROM_EMAIL": "no-reply@thediamondbody.com"
+  },
+
+  "observability": { "enabled": true }
+}

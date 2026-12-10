@@ -1,13 +1,15 @@
 # Deploying Diamond Body to Cloudflare
 
-One Cloudflare Worker serves the whole site:
+Two Cloudflare Workers:
 
-- the React frontend (the Vite build in `dist/`), as static assets
-- the Express API under `/api/*`, through `backend/src/worker.mjs`
-- payment proofs under `/uploads/*`, stored in R2
+| Worker | Config | What it does |
+|---|---|---|
+| `diamond-body-frontend` | `wrangler.jsonc` (repo root) | Serves the React build (`dist/`). Forwards `/api/*` and `/uploads/*` to the API through a service binding (`cloudflare/frontend-worker.js`). |
+| `diamond-body-api` | `backend/wrangler.jsonc` | The Express API (`backend/src/worker.mjs`). Postgres through Hyperdrive, payment proofs in R2. |
 
-Postgres stays where it is (Render, Neon or any other host). Hyperdrive connects
-the Worker to it. Configuration lives in `wrangler.jsonc` at the repo root.
+Visitors only use the frontend's domain, so the site and API share one origin
+(no CORS, and `/uploads/...` links work). Postgres is hosted outside Cloudflare
+(currently Neon); Hyperdrive connects the API to it.
 
 ## Requirements
 
@@ -17,7 +19,8 @@ the Worker to it. Configuration lives in `wrangler.jsonc` at the repo root.
 
 ## One-time setup
 
-Run these from the repo root.
+Run these from the repo root. Everything below belongs to the API Worker,
+hence `-c backend/wrangler.jsonc`.
 
 ```bash
 npx wrangler login
@@ -25,16 +28,16 @@ npx wrangler login
 # 1. Database connection (Hyperdrive). Use the database's EXTERNAL connection string.
 npx wrangler hyperdrive create diamond-body-db \
   --connection-string="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
-#    Paste the id it prints into wrangler.jsonc, replacing REPLACE_WITH_HYPERDRIVE_ID.
+#    Paste the id it prints into backend/wrangler.jsonc ("hyperdrive" → "id").
 
 # 2. Bucket for payment proofs
 npx wrangler r2 bucket create diamond-body-uploads
 
 # 3. Secrets (each command prompts for the value)
-npx wrangler secret put JWT_ACCESS_SECRET
-npx wrangler secret put JWT_REFRESH_SECRET
-npx wrangler secret put JWT_RESET_SECRET
-npx wrangler secret put RESEND_API_KEY     # for password-reset emails
+npx wrangler secret put JWT_ACCESS_SECRET  -c backend/wrangler.jsonc
+npx wrangler secret put JWT_REFRESH_SECRET -c backend/wrangler.jsonc
+npx wrangler secret put JWT_RESET_SECRET   -c backend/wrangler.jsonc
+npx wrangler secret put RESEND_API_KEY     -c backend/wrangler.jsonc   # password-reset emails
 ```
 
 Generate each JWT secret with:
@@ -47,24 +50,36 @@ To keep users logged in through the move, reuse the JWT secrets from the
 current Render service. New secrets will log everyone out once.
 
 Email: SMTP doesn't work on Workers, so mail goes through [Resend](https://resend.com).
-Verify your domain there, and make sure `SMTP_FROM_EMAIL` in `wrangler.jsonc`
+Verify your domain there, and make sure `SMTP_FROM_EMAIL` in `backend/wrangler.jsonc`
 uses that domain. Without `RESEND_API_KEY`, emails are only logged.
 
 ## Deploy
 
 ```bash
-npm run deploy
+npm run deploy            # API first, then frontend
+npm run deploy:api        # only the API
+npm run deploy:frontend   # only the site
 ```
 
-This builds the frontend, generates the Prisma client and uploads the Worker.
+The API must exist before the frontend is first deployed, because the
+frontend's service binding points to it.
 Before deploying, remove `VITE_API_URL` from the root `.env` (or leave it empty).
 When it is unset, the frontend calls the API on its own domain.
 
-## Custom domain
+## Custom domains
 
-Cloudflare dashboard → Workers & Pages → `diamond-body` → Settings → Domains & Routes
-→ Add → Custom domain: `thediamondbody.com`, then again for `www.thediamondbody.com`.
-The domain's DNS must be on Cloudflare.
+Declared in the wrangler configs as `routes` with `custom_domain: true`, so
+every deploy keeps them (DNS for thediamondbody.com is on this Cloudflare account):
+
+| Domain | Worker |
+|---|---|
+| `thediamondbody.com` | `diamond-body-frontend` (also on its workers.dev URL) |
+| `prod.thediamondbody.com` | `diamond-body-api` (workers.dev is turned off) |
+
+The site calls the API on its own domain (`/api/...`), forwarded internally to
+the API Worker, so `prod.thediamondbody.com` is only for direct API access.
+`npm run deploy:frontend` builds with `VITE_API_URL` empty for this reason,
+whatever the local `.env` says.
 
 ## Database schema and seed data
 
@@ -89,7 +104,8 @@ DATABASE_URL="postgresql://..." npm run seed
   npm run cf:dev
   ```
 
-  The site and API are on http://localhost:8787. R2 is simulated locally.
+  This runs both Workers. The site and API are on http://localhost:8787.
+  R2 is simulated locally.
 
 ## Differences from the Node server
 
