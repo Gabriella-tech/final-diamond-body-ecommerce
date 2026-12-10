@@ -6,13 +6,13 @@ Get the API running locally on Windows, macOS, or Linux in ~10 minutes.
 
 ## Prerequisites
 
-- **Node.js 18+** — https://nodejs.org
+- **Node.js 20+** — https://nodejs.org
 - **PostgreSQL 14+** running locally OR a managed database URL (Neon, Supabase, Render, Railway)
 - **Git** (optional but recommended)
 
 Check versions:
 ```bash
-node --version   # v18+
+node --version   # v20+
 npm --version    # v9+
 psql --version   # 14+ (only if using local Postgres)
 ```

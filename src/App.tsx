@@ -19,6 +19,7 @@ import { NationDashboard } from "./pages/NationDashboard";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { NotFound } from "./pages/NotFound";
 import { NationLanding } from "./pages/NationLanding";
+import { Maintenance } from "./pages/Maintenance";
 import { NATIONS } from "./data/nations";
 
 // Build a fast lookup set of valid nation slugs.
@@ -74,7 +75,13 @@ function Routes() {
   return <NotFound/>;
 }
 
+// Set VITE_MAINTENANCE_MODE=true in .env (or the hosting provider's env vars)
+// and rebuild to replace the whole site with the maintenance page.
+const MAINTENANCE_MODE = (import.meta as any).env?.VITE_MAINTENANCE_MODE === "true";
+
 export default function App() {
+  if (MAINTENANCE_MODE) return <Maintenance/>;
+
   return (
     <AppProvider>
       <RouterProvider>
