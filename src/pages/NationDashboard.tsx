@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Container, Button, Badge } from "../components/UI";
 import { useApp, formatNGN, type Order } from "../store/store";
-import { IconDownload, IconTruck, IconLogout } from "../components/Icons";
+import { IconTruck, IconLogout } from "../components/Icons";
 import { API_BASE, clearTokens } from "../api/client";
 import { Link, useRouter } from "../router";
-import { exportOrdersExcel } from "../utils/excel";
 import { BarChart, LineChart } from "../components/Charts";
 import { findNationById, findNationByEmail } from "../data/nations";
 
 export function NationDashboard() {
-  const { user, setUser, orders, nations, toast, refreshOrders } = useApp();
+  const { user, setUser, orders, toast, refreshOrders } = useApp();
   const { navigate } = useRouter();
 
   // Sync orders from backend on every mount (pulls orders from all devices)
@@ -22,7 +21,6 @@ export function NationDashboard() {
   }, [user]);
 
   const [filter, setFilter] = useState<"all" | "paid" | "pending">("all");
-  const [exporting, setExporting] = useState(false);
 
   if (!user || (user.role !== "nation" && user.role !== "admin" && user.role !== "super_admin")) {
     return (
@@ -136,19 +134,6 @@ const myOrders = useMemo(() => {
     return [...map.values()].sort((a, b) => b.qty - a.qty).slice(0, 6).map((p) => ({ label: p.name.split(" ").slice(0, 2).join(" "), value: p.qty }));
   }, [myOrders]);
 
-  const handleExport = async () => {
-    setExporting(true);
-    try {
-      // CHANGE 9: Nation can only export their own orders
-      const r = await exportOrdersExcel(myOrders, { scope: "nation", nationId }, nations);
-      toast({ type: "success", message: `Exported ${r.count} order(s) → ${r.filename}` });
-    } catch {
-      toast({ type: "error", message: "Export failed. Please try again." });
-    } finally {
-      setExporting(false);
-    }
-  };
-
   return (
     <div className="bg-[#F5F5F5] min-h-screen">
       <Container className="py-10">
@@ -166,9 +151,6 @@ const myOrders = useMemo(() => {
               </div>
             </div>
             <div className="flex gap-2">
-              <Button variant="white" onClick={handleExport} disabled={exporting}>
-                <IconDownload size={16}/> {exporting ? "Exporting..." : "Export My Orders"}
-              </Button>
               <button
                 onClick={() => { clearTokens(); navigate("/"); setTimeout(() => { setUser(null); toast({ type: "info", message: "Signed out" }); }, 0); }}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm font-semibold"

@@ -4,17 +4,16 @@ import { useApp, formatNGN, type Order, type OrderStatus, type PaymentStatus } f
 import { PRODUCTS } from "../data/products";
 import { NATIONS } from "../data/nations";
 import type { PickupStation, PickupStationStatus } from "../data/pickupStations";
-import { IconDownload, IconCheck, IconClose, IconPlus, IconTrash, IconLogout } from "../components/Icons";
+import { IconCheck, IconClose, IconPlus, IconTrash, IconLogout } from "../components/Icons";
 import { API_BASE, clearTokens } from "../api/client";
 import { Link, useRouter } from "../router";
-import { exportOrdersExcel, type ExportScope } from "../utils/excel";
 import { BarChart, LineChart } from "../components/Charts";
 
 type Tab = "overview" | "orders" | "nations" | "pickup" | "products" | "subscribers" | "settings";
 
 export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean }) {
   const {
-    user, setUser, nations, pickupStations, subscribers,
+    user, setUser, pickupStations, subscribers,
     updateOrder, addPickupStation, updatePickupStation, deletePickupStation, toast,
   } = useApp();
   const { navigate } = useRouter();
@@ -108,12 +107,6 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
   }, [displayOrders]);
 
   const [tab, setTab] = useState<Tab>("overview");
-  const [exportScope, setExportScope] = useState<ExportScope>("all");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [filterNationId, setFilterNationId] = useState("");
-  const [filterReferral, setFilterReferral] = useState("");
-  const [exporting, setExporting] = useState(false);
 
   const requiredRole = superAdmin ? ["super_admin"] : ["admin", "super_admin"];
 
@@ -126,24 +119,6 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
       </Container>
     );
   }
-
-  const handleExport = async () => {
-    setExporting(true);
-    try {
-      const r = await exportOrdersExcel(displayOrders, {
-        scope: exportScope,
-        startDate: exportScope === "range" ? startDate : undefined,
-        endDate: exportScope === "range" ? endDate : undefined,
-        nationId: filterNationId || undefined,
-        referralCode: filterReferral || undefined,
-      }, nations);
-      toast({ type: "success", message: `Exported ${r.count} order(s) → ${r.filename}` });
-    } catch {
-      toast({ type: "error", message: "Export failed. Please try again." });
-    } finally {
-      setExporting(false);
-    }
-  };
 
   const tabs: { k: Tab; l: string }[] = [
     { k: "overview", l: "Overview" },
@@ -210,72 +185,6 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border-2 border-[#4A0E16]/20 p-6">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-xl bg-[#4A0E16] text-white flex items-center justify-center">
-                      <IconDownload size={20}/>
-                    </div>
-                    <div>
-                      <h3 className="font-display text-xl font-bold">Export Orders to Excel (.xlsx)</h3>
-                      <p className="text-xs text-gray-500">ExcelJS-powered export. Includes Orders + Summary worksheets.</p>
-                    </div>
-                  </div>
-
-                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <label className="block">
-                      <span className="block text-xs font-semibold mb-1 text-gray-700">Scope</span>
-                      <select value={exportScope} onChange={(e) => setExportScope(e.target.value as ExportScope)} className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-[#4A0E16]">
-                        <option value="all">All Orders</option>
-                        <option value="paid">Paid Orders</option>
-                        <option value="pending">Pending Orders</option>
-                        <option value="processing">Processing Orders</option>
-                        <option value="delivered">Delivered Orders</option>
-                        <option value="range">Date Range</option>
-                        <option value="nation">Orders by Nation</option>
-                        <option value="referral">Orders by Referral Code</option>
-                      </select>
-                    </label>
-
-                    {exportScope === "nation" && (
-                      <label className="block">
-                        <span className="block text-xs font-semibold mb-1 text-gray-700">Nation</span>
-                        <select value={filterNationId} onChange={(e) => setFilterNationId(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm">
-                          <option value="">— Select Nation —</option>
-                          {NATIONS.map((n) => <option key={n.id} value={n.id}>{n.id} — {n.name}</option>)}
-                        </select>
-                      </label>
-                    )}
-
-                    {exportScope === "referral" && (
-                      <label className="block">
-                        <span className="block text-xs font-semibold mb-1 text-gray-700">Referral Code</span>
-                        <input value={filterReferral} onChange={(e) => setFilterReferral(e.target.value.toUpperCase())} placeholder="e.g. REF-1234" className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm"/>
-                      </label>
-                    )}
-
-                    {exportScope === "range" && (
-                      <>
-                        <label className="block">
-                          <span className="block text-xs font-semibold mb-1 text-gray-700">Start Date</span>
-                          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm"/>
-                        </label>
-                        <label className="block">
-                          <span className="block text-xs font-semibold mb-1 text-gray-700">End Date</span>
-                          <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm"/>
-                        </label>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-3 mt-5">
-                    <Button onClick={handleExport} disabled={exporting} size="lg">
-                      <IconDownload size={18}/> {exporting ? "Generating Excel..." : "Export Orders to Excel"}
-                    </Button>
-                    <p className="text-xs text-gray-500">
-                      Generates: <span className="font-mono font-semibold text-[#4A0E16]">DiamondBody_Orders_{new Date().toISOString().slice(0, 10)}.xlsx</span>
-                    </p>
-                  </div>
-                </div>
               </>
             )}
 
@@ -283,9 +192,6 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
               <div className="bg-white rounded-2xl border border-gray-100 p-6">
                 <div className="flex justify-between items-center mb-4">
                   <h3 className="font-display text-xl font-bold">All Orders</h3>
-                  <Button size="sm" onClick={handleExport} disabled={exporting}>
-                    <IconDownload size={14}/> {exporting ? "..." : "Export"}
-                  </Button>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
