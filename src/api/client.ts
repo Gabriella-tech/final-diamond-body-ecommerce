@@ -116,8 +116,12 @@ export async function apiFetch<T = unknown>(
   return json.data;
 }
 
-export async function apiUpload<T = unknown>(path: string, formData: FormData): Promise<T> {
-  const headers: Record<string, string> = {};
+export async function apiUpload<T = unknown>(
+  path: string,
+  formData: FormData,
+  extraHeaders: Record<string, string> = {}
+): Promise<T> {
+  const headers: Record<string, string> = { ...extraHeaders };
   if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
 
   let res: Response;
@@ -132,12 +136,58 @@ export async function apiUpload<T = unknown>(path: string, formData: FormData): 
   return json.data;
 }
 
+// Use the refresh token to get a new access token. False if the session is over.
+async function refreshSession(): Promise<boolean> {
+  if (!refreshToken) return false;
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+    if (!res.ok) return false;
+    const json: ApiResponse<{ accessToken: string; refreshToken: string }> = await res.json();
+    setTokens(json.data.accessToken, json.data.refreshToken);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Download a file that needs the user's login (e.g. a payment proof), as a
+ * Blob. <img src> can't send the Authorization header, so callers turn the
+ * Blob into an object URL with URL.createObjectURL.
+ */
+export async function fetchProtectedFile(path: string): Promise<Blob> {
+  const get = () =>
+    fetch(`${API_BASE}${path}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      cache: "no-store",
+    });
+
+  let res: Response;
+  try {
+    res = await get();
+    if (res.status === 401 && (await refreshSession())) res = await get();
+  } catch {
+    throw new ApiError(0, "Cannot reach server.", undefined, true);
+  }
+  if (!res.ok) {
+    const message = res.status === 404 ? "This file isn't available to you." : "Couldn't load the file.";
+    throw new ApiError(res.status, message, undefined, false);
+  }
+  return res.blob();
+}
+
 export const api = {
   get: <T>(path: string) => apiFetch<T>(path),
   post: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
   patch: <T>(path: string, body?: unknown) =>
     apiFetch<T>(path, { method: "PATCH", body: body ? JSON.stringify(body) : undefined }),
+  put: <T>(path: string, body?: unknown) =>
+    apiFetch<T>(path, { method: "PUT", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => apiFetch<T>(path, { method: "DELETE" }),
-  upload: <T>(path: string, fd: FormData) => apiUpload<T>(path, fd),
+  upload: <T>(path: string, fd: FormData, headers?: Record<string, string>) => apiUpload<T>(path, fd, headers),
 };

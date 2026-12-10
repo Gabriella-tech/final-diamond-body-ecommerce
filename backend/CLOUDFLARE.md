@@ -116,14 +116,31 @@ DATABASE_URL="postgresql://..." npm run seed
 | Email | SMTP or Resend | Resend |
 | Rate limits | `express-rate-limit`, per process | Rate Limiting bindings: 100 API requests and 10 auth requests per minute per IP |
 
+## Payment proofs are private
+
+Proofs are stored in the R2 bucket `diamond-body-uploads`, which has no public
+access (no r2.dev URL, no custom domain). The only way to open one is
+`GET /api/v1/payment-proofs/:id/file`, which requires a login and serves the
+file only to admins (ADMIN, SUPER_ADMIN) and the customer whose order it is.
+Anyone else gets 404. Responses are marked `Cache-Control: private, no-store`.
+
+Uploads (`POST /api/v1/orders/:orderId/payment-proof`) are accepted from admins,
+the signed-in owner of the order, or the checkout that placed it: placing a
+bank-transfer order returns a `proofUploadToken`, valid for 2 hours and only for
+that order, sent back in the `X-Upload-Token` header. This is how guests attach
+a proof; afterwards only admins can view a guest's proof.
+
 ## Moving existing payment proofs
 
-Proofs uploaded to the Render server are files on its disk. To keep them, copy
-each one into the bucket under the same path:
+Proofs uploaded to the old Render server are files on its disk. To keep them,
+copy each one into the bucket under the same path (`payment-proofs/<file>`):
 
 ```bash
 npx wrangler r2 object put diamond-body-uploads/payment-proofs/FILENAME \
   --file=uploads/payment-proofs/FILENAME --remote
 ```
 
-Database rows already point to `/uploads/payment-proofs/...`, so nothing else changes.
+Rows from before private storage still have `fileUrl` `/uploads/payment-proofs/...`;
+the API reads the file from that path, but the dashboards link to the protected
+address only for new uploads, so update old rows' `fileUrl` to
+`/api/v1/payment-proofs/<id>/file` if you migrate them.

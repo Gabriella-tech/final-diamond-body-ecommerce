@@ -66,14 +66,32 @@ export type CreateOrderPayload = {
 };
 
 export const orderService = {
-  create: (body: CreateOrderPayload) => api.post<Record<string, unknown>>("/api/v1/orders", body),
-  uploadProof: (orderId: string, file: File) => {
+  create: (body: CreateOrderPayload) =>
+    api.post<{ id: string; orderNumber: string; proofUploadToken?: string } & Record<string, unknown>>("/api/v1/orders", body),
+  // uploadToken: the pass returned when the order was placed (needed for guests).
+  uploadProof: (orderId: string, file: File, uploadToken?: string) => {
     const fd = new FormData();
     fd.append("proof", file);
-    return api.upload(`/api/v1/orders/${orderId}/payment-proof`, fd);
+    return api.upload(
+      `/api/v1/orders/${orderId}/payment-proof`,
+      fd,
+      uploadToken ? { "X-Upload-Token": uploadToken } : undefined
+    );
   },
   myOrders: (page = 1, limit = 10) => api.get(`/api/v1/members/me/orders?page=${page}&limit=${limit}`),
   myOrderDetail: (id: string) => api.get(`/api/v1/members/me/orders/${id}`),
+};
+
+// ---------- Cart & wishlist (saved to the signed-in user's account) ----------
+// Items are keyed by product slug, the key the server uses.
+
+export type SavedCartItem = { slug: string; quantity: number };
+
+export const savedCartService = {
+  getCart: () => api.get<{ items: SavedCartItem[] }>("/api/v1/members/me/cart"),
+  saveCart: (items: SavedCartItem[]) => api.put<{ items: SavedCartItem[] }>("/api/v1/members/me/cart", { items }),
+  getWishlist: () => api.get<{ slugs: string[] }>("/api/v1/members/me/wishlist"),
+  saveWishlist: (slugs: string[]) => api.put<{ slugs: string[] }>("/api/v1/members/me/wishlist", { slugs }),
 };
 
 // ---------- Admin ----------

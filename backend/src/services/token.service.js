@@ -56,7 +56,37 @@ function resetExpiryDate() {
   return new Date(Date.now() + value * ms);
 }
 
+// ---------- Payment proof upload pass ----------
+// Returned when an order is placed, so a guest (who has no login) can attach
+// the bank transfer proof to that one order. Signed with its own key, derived
+// from JWT_ACCESS_SECRET, so it can never pass as a login token.
+
+const PROOF_UPLOAD_EXPIRES_IN = "2h";
+const PROOF_UPLOAD_PURPOSE = "payment-proof-upload";
+
+function proofUploadKey() {
+  return crypto.createHmac("sha256", env.JWT_ACCESS_SECRET).update(PROOF_UPLOAD_PURPOSE).digest();
+}
+
+function signProofUploadToken(orderId) {
+  return jwt.sign({ sub: orderId, purpose: PROOF_UPLOAD_PURPOSE }, proofUploadKey(), {
+    expiresIn: PROOF_UPLOAD_EXPIRES_IN,
+  });
+}
+
+// True only for an unexpired pass issued for this exact order.
+function verifyProofUploadToken(token, orderId) {
+  try {
+    const decoded = jwt.verify(token, proofUploadKey());
+    return decoded.purpose === PROOF_UPLOAD_PURPOSE && decoded.sub === orderId;
+  } catch {
+    return false;
+  }
+}
+
 module.exports = {
+  signProofUploadToken,
+  verifyProofUploadToken,
   signAccessToken,
   verifyAccessToken,
   signRefreshToken,

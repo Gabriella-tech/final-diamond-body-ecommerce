@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { useApp, cartTotal, formatNGN, type Order, type DeliveryMethod } from "../store/store";
-import { PRODUCTS } from "../data/products";
+import { PRODUCTS, productSlugFromId } from "../data/products";
 import { DELIVERY_FEE } from "../data/pickupStations";
 import { getActiveNation, NATIONS as nations } from "../data/nations";
 import { BANK } from "../data/settings";
 import { Container, Button } from "../components/UI";
 import { IconCheck, IconUpload } from "../components/Icons";
 import { Link, useRouter } from "../router";
+
+
+// Payment proof files the server accepts.
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 
 export function Checkout() {
   const { cart, clearCart, addOrder, user, toast, pickupStations } = useApp();
@@ -37,8 +42,12 @@ export function Checkout() {
     country: "Nigeria",
   });
   const [method] = useState<"Bank Transfer">("Bank Transfer");
-  const [proofFile, setProofFile] = useState<string | null>(null);
+  const [proofFile, setProofFile] = useState<string | null>(null);   // preview (data: URL)
+  const [proofUpload, setProofUpload] = useState<File | null>(null); // the file sent to the server
   const [submitted, setSubmitted] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderNumber, setOrderNumber] = useState<string | null>(null);
 
   const applyPromo = () => {
     if (promo.toUpperCase() === "DIAMOND10") {
@@ -55,6 +64,18 @@ export function Checkout() {
   const handleProofUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
+      // Same limits as the server.
+      if (!PROOF_TYPES.includes(file.type)) {
+        toast({ type: "error", message: "Please upload a JPG, PNG, WEBP or PDF file." });
+        e.target.value = "";
+        return;
+      }
+      if (file.size > PROOF_MAX_BYTES) {
+        toast({ type: "error", message: "That file is over 5 MB. Please upload a smaller one." });
+        e.target.value = "";
+        return;
+      }
+      setProofUpload(file);
       const reader = new FileReader();
       reader.onload = () => setProofFile(reader.result as string);
       reader.readAsDataURL(file);
@@ -72,10 +93,14 @@ export function Checkout() {
     }
     const nation = getActiveNation();
 
-    let backendOk = false;
+    // The order only counts once the server has saved it. If that fails, keep
+    // the cart and the form so the customer can fix the problem and retry.
+    setPlacing(true);
+    setOrderError(null);
+    const { orderService } = await import("../api/services");
+    let saved: { id?: string; orderNumber?: string; proofUploadToken?: string };
     try {
-      const { orderService } = await import("../api/services");
-      await orderService.create({
+      saved = await orderService.create({
         customerName: form.fullName,
         email: form.email,
         phone: form.phone,
@@ -90,15 +115,34 @@ export function Checkout() {
         discount,
         promoCode: appliedPromo?.code,
         paymentMethod: "BANK_TRANSFER",
-        items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+        // The server looks products up by slug, not by the storefront id.
+        items: cart.map((c) => ({ productId: productSlugFromId(c.productId) ?? c.productId, quantity: c.quantity })),
       });
-      backendOk = true;
     } catch (apiErr: any) {
-      backendOk = false;
-      console.error("[Checkout] Backend order failed:", apiErr?.message || apiErr);
+      const message = apiErr?.isNetworkError
+        ? "We couldn't reach our server. Check your connection and try again."
+        : apiErr?.message || "We couldn't place your order. Please try again.";
+      setOrderError(message);
+      toast({ type: "error", message });
+      setPlacing(false);
+      return;
     }
 
-    const id = "DB-" + new Date().getFullYear() + "-" + String(Math.floor(1000 + Math.random() * 9000));
+    // Attach the bank transfer proof. The order is already placed, so a failed
+    // upload doesn't undo it; the customer is told to send the proof instead.
+    let proofSaved = false;
+    if (proofUpload) {
+      try {
+        await orderService.uploadProof(String(saved.id), proofUpload, saved.proofUploadToken);
+        proofSaved = true;
+      } catch {
+        proofSaved = false;
+      }
+    }
+
+    // Keep a copy for the customer's order history, under the server's id and
+    // order number.
+    const id = String(saved.id);
     const order: Order = {
       id, date: new Date().toISOString(),
       userId: user?.id || "guest-" + Math.random().toString(36).slice(2, 8),
@@ -113,7 +157,7 @@ export function Checkout() {
       items: cart.map((c) => { const p = PRODUCTS.find((x) => x.id === c.productId)!; return { productId: p.id, name: p.name, price: p.price, quantity: c.quantity }; }),
       total, shippingFee: shipping, discount, promoCode: appliedPromo?.code,
       paymentMethod: method,
-      paymentStatus: proofFile ? "Awaiting Verification" : "Unpaid",
+      paymentStatus: proofSaved ? "Awaiting Verification" : "Unpaid",
       bankProofUrl: proofFile || undefined, status: "Awaiting Payment",
       nationId: nation?.id, nationName: nation?.name, nationSlug: nation?.slug,
       referralCode: referralCode === "NEW_CUSTOMER" ? undefined : referralCode,
@@ -122,14 +166,16 @@ export function Checkout() {
 
     addOrder(order);
     clearCart();
+    setOrderNumber(saved.orderNumber || null);
     setSubmitted(true);
-
-    if (backendOk) {
-      toast({ type: "success", message: "Order placed! Saved to database." });
+    setPlacing(false);
+    const placed = saved.orderNumber ? `Order ${saved.orderNumber} placed!` : "Order placed!";
+    if (proofUpload && !proofSaved) {
+      toast({ type: "error", message: `${placed} But your payment proof didn't upload. Please send it to us with your order number.` });
     } else {
-      toast({ type: "success", message: "Order placed! It will sync to the database when the server is reachable." });
+      toast({ type: "success", message: placed });
     }
-    setTimeout(() => navigate(`/dashboard/user?tab=orders`), 1800);
+    setTimeout(() => navigate(`/dashboard/user?tab=orders`), 3500);
   };
 
   if (cart.length === 0 && !submitted) {
@@ -148,6 +194,9 @@ export function Checkout() {
           <IconCheck size={40}/>
         </div>
         <h2 className="font-display text-3xl font-bold mb-3">Order Confirmed</h2>
+        {orderNumber && (
+          <p className="mb-3">Order number: <span className="font-mono font-semibold text-[#4A0E16]">{orderNumber}</span></p>
+        )}
         <p className="text-gray-600 mb-8">Thank you for choosing Diamond Body. Redirecting to your dashboard...</p>
       </Container>
     );
@@ -258,14 +307,16 @@ export function Checkout() {
                 <p className="text-xs text-gray-600">{BANK.reference}</p>
 
                 <label className="block">
-                  <span className="block text-xs font-semibold mb-2">Upload Payment Proof (stored in Cloudinary)</span>
+                  <span className="block text-xs font-semibold mb-2">Upload Payment Proof (JPG, PNG, WEBP or PDF, max 5 MB)</span>
                   <div className="flex items-center gap-3">
                     <label className="flex-1 cursor-pointer border-2 border-dashed border-gray-300 rounded-xl p-4 hover:border-[#4A0E16] transition flex items-center justify-center gap-2">
                       <IconUpload size={18}/>
-                      <span className="text-sm">{proofFile ? "Replace proof image" : "Click to upload"}</span>
-                      <input type="file" accept="image/*" onChange={handleProofUpload} className="hidden"/>
+                      <span className="text-sm">{proofFile ? "Replace payment proof" : "Click to upload"}</span>
+                      <input type="file" accept={PROOF_TYPES.join(",")} onChange={handleProofUpload} className="hidden"/>
                     </label>
-                    {proofFile && <img src={proofFile} alt="proof" className="w-16 h-16 object-cover rounded-lg"/>}
+                    {proofFile && (proofUpload?.type === "application/pdf"
+                      ? <span className="text-xs text-gray-600 max-w-[8rem] truncate">{proofUpload.name}</span>
+                      : <img src={proofFile} alt="proof" className="w-16 h-16 object-cover rounded-lg"/>)}
                   </div>
                 </label>
               </div>
@@ -363,7 +414,10 @@ export function Checkout() {
             </div>
           </div>
 
-          <Button type="submit" className="w-full mt-6">Place Order</Button>
+          {orderError && (
+            <p role="alert" className="mt-6 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">{orderError}</p>
+          )}
+          <Button type="submit" className="w-full mt-6" disabled={placing}>{placing ? "Placing order..." : "Place Order"}</Button>
           <p className="text-xs text-gray-500 text-center mt-3">By placing this order you agree to our Terms.</p>
         </div>
       </form>

@@ -5,6 +5,7 @@ import { PRODUCTS } from "../data/products";
 import { parseRoute, useRouter, Link } from "../router";
 import { IconLogout, IconTruck, IconHeart, IconUser, IconStar } from "../components/Icons";
 import { API_BASE, clearTokens } from "../api/client";
+import { PaymentProofModal } from "../components/PaymentProofModal";
 
 type Tab = "overview" | "orders" | "wishlist" | "addresses" | "profile";
 
@@ -43,6 +44,7 @@ export function UserDashboard() {
             items: (o.items || []).map((it: any) => ({ productId: it.productId || "", name: it.name, price: Number(it.price), quantity: it.quantity })),
             total: Number(o.total), status: o.status, paymentStatus: o.paymentStatus === "PAID" ? "Paid" : "Unpaid",
             deliveryMethod: o.deliveryMethod === "PICKUP_STATION" ? "Pickup Station" : "Home Delivery",
+            bankProofUrl: o.paymentProofs?.[0]?.fileUrl || undefined,
           } as Order)));
         }
       } catch { /* unreachable */ }
@@ -207,6 +209,7 @@ function ProfileField({ label, value, onChange }: { label: string; value: string
 }
 
 function OrderRow({ order, onReview }: { order: Order; onReview: () => void }) {
+  const [showProof, setShowProof] = useState(false);
   return (
     <div className="border-b border-gray-100 last:border-0 py-3">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -223,8 +226,14 @@ function OrderRow({ order, onReview }: { order: Order; onReview: () => void }) {
               <IconStar size={14} /> Review
             </Button>
           )}
+          {order.bankProofUrl && (
+            <button onClick={() => setShowProof(true)} className="text-xs text-[#4A0E16] underline">View payment proof</button>
+          )}
         </div>
       </div>
+      {showProof && order.bankProofUrl && (
+        <PaymentProofModal url={order.bankProofUrl} title="Your payment proof" onClose={() => setShowProof(false)}/>
+      )}
     </div>
   );
 }

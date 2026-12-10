@@ -61,6 +61,8 @@ model User {
   sessions          Session[]
   resetTokens       PasswordResetToken[]
   productsCreated   Product[]  @relation("ProductCreator")
+  cartItems         CartItem[]
+  wishlistItems     WishlistItem[]
 
   createdAt         DateTime   @default(now())
   updatedAt         DateTime   @updatedAt
@@ -168,6 +170,8 @@ model Product {
   createdBy     User?        @relation("ProductCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   orderItems    OrderItem[]
+  cartItems     CartItem[]
+  wishlistItems WishlistItem[]
 
   isActive      Boolean      @default(true)
   createdAt     DateTime     @default(now())
@@ -335,7 +339,12 @@ model PaymentProof {
   orderId        String
   order          Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
-  fileUrl        String                                // public URL under /uploads/...
+  // Where the app serves the file: /api/v1/payment-proofs/<id>/file, which only
+  // admins and the order's customer may open. The file itself is private
+  // (R2 on Cloudflare, UPLOAD_DIR on plain Node) at storageKey.
+  fileUrl        String
+  storageKey     String?                               // null on rows from before private storage
+  uploadedById   String?                               // signed-in uploader; null for guest checkouts
   fileName       String
   mimeType       String
   fileSize       Int
@@ -356,6 +365,37 @@ model PaymentProof {
 // ============================================================================
 // AUTHENTICATION SUPPORT
 // ============================================================================
+
+// ============================================================================
+// CART & WISHLIST — saved per user so they follow the account across devices.
+// Products are referenced by slug, the key the storefront and checkout use.
+// ============================================================================
+
+model CartItem {
+  userId      String
+  productSlug String
+  quantity    Int
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productSlug], references: [slug], onDelete: Cascade, onUpdate: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([userId, productSlug])
+}
+
+model WishlistItem {
+  userId      String
+  productSlug String
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productSlug], references: [slug], onDelete: Cascade, onUpdate: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@id([userId, productSlug])
+}
 
 model Session {
   id              String   @id @default(uuid())

@@ -6,7 +6,12 @@ const prisma = require("../config/prisma");
 const ApiError = require("../utils/ApiError");
 const { getPagination } = require("../utils/pagination");
 const { generateOrderNumber } = require("../utils/orderNumber");
+const crypto = require("crypto");
+const env = require("../config/env");
 const uploadService = require("../services/upload.service");
+const tokenService = require("../services/token.service");
+
+const isAdmin = (user) => user && (user.role === "ADMIN" || user.role === "SUPER_ADMIN");
 
 // ============================================================================
 // PUBLIC / MEMBER — create order
@@ -51,7 +56,10 @@ exports.createOrder = asyncHandler(async (req, res) => {
   let pickup = null;
   if (deliveryMethod === "PICKUP_STATION") {
     if (!pickupStationId) throw ApiError.badRequest("Pickup station is required for pickup delivery");
-    pickup = await prisma.pickupStation.findUnique({ where: { id: pickupStationId } });
+    // The storefront identifies stations by their code (e.g. "PKS001").
+    pickup = await prisma.pickupStation.findFirst({
+      where: { OR: [{ id: String(pickupStationId) }, { code: String(pickupStationId) }] },
+    });
     if (!pickup || pickup.status !== "ACTIVE") throw ApiError.badRequest("Pickup station not available");
   } else if (deliveryMethod === "HOME_DELIVERY") {
     if (!shippingStreet || !shippingCity || !shippingState) {
@@ -127,42 +135,60 @@ exports.createOrder = asyncHandler(async (req, res) => {
     return o;
   });
 
-  return created(res, order, "Order placed");
+  // Bank transfer: include a pass that lets this checkout attach the payment
+  // proof to this order (needed for guests, who have no login).
+  const body = paymentMethod === "BANK_TRANSFER"
+    ? { ...order, proofUploadToken: tokenService.signProofUploadToken(order.id) }
+    : order;
+  return created(res, body, "Order placed");
 });
 
 // ============================================================================
-// PAYMENT PROOF UPLOAD (member)
-// Multer runs before this controller; req.file has the uploaded file
+// PAYMENT PROOF UPLOAD
+// authorizeProofUpload runs before the file is parsed or stored, so files from
+// anyone not allowed never reach storage. Allowed: admins, the signed-in
+// customer who owns the order, or the checkout holding the order's upload pass
+// (X-Upload-Token header).
 // ============================================================================
 
-exports.uploadPaymentProof = asyncHandler(async (req, res) => {
+exports.authorizeProofUpload = asyncHandler(async (req, _res, next) => {
   const { orderId } = req.params;
-  if (!req.file) throw ApiError.badRequest("No file uploaded");
-
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw ApiError.notFound("Order not found");
-  // Members can only upload for their own orders
-  if (req.user.role === "MEMBER" && order.userId !== req.user.id) {
-    throw ApiError.forbidden("You cannot upload proof for someone else's order");
+
+  const isOwner = req.user && order.userId && order.userId === req.user.id;
+  const pass = req.get("x-upload-token");
+  const hasPass = pass && tokenService.verifyProofUploadToken(pass, order.id);
+  if (!isAdmin(req.user) && !isOwner && !hasPass) {
+    throw ApiError.forbidden("You cannot upload a payment proof for this order");
   }
   if (order.paymentMethod !== "BANK_TRANSFER") {
     throw ApiError.badRequest("Payment proofs are only for bank transfer orders");
   }
+  req.order = order;
+  next();
+});
 
-  const publicUrl = uploadService.paymentProofPublicUrl(req.file.filename);
+exports.uploadPaymentProof = asyncHandler(async (req, res) => {
+  if (!req.file) throw ApiError.badRequest("No file uploaded");
+  const order = req.order;
 
+  const id = crypto.randomUUID();
   const proof = await prisma.$transaction(async (tx) => {
     const p = await tx.paymentProof.create({
       data: {
-        orderId,
-        fileUrl: publicUrl,
+        id,
+        orderId: order.id,
+        fileUrl: `${env.API_PREFIX}/payment-proofs/${id}/file`,
+        storageKey: req.file.storageKey,
+        uploadedById: req.user?.id || null,
         fileName: req.file.originalname,
         mimeType: req.file.mimetype,
         fileSize: req.file.size,
       },
     });
     await tx.order.update({
-      where: { id: orderId },
+      where: { id: order.id },
       data: { paymentStatus: "AWAITING_VERIFICATION" },
     });
     return p;

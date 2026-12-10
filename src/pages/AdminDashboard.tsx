@@ -6,6 +6,7 @@ import { NATIONS } from "../data/nations";
 import type { PickupStation, PickupStationStatus } from "../data/pickupStations";
 import { IconCheck, IconClose, IconPlus, IconTrash, IconLogout } from "../components/Icons";
 import { API_BASE, clearTokens } from "../api/client";
+import { PaymentProofModal } from "../components/PaymentProofModal";
 import { Link, useRouter } from "../router";
 import { BarChart, LineChart } from "../components/Charts";
 
@@ -436,23 +437,7 @@ function AdminOrderRow({ order, onUpdate }: { order: Order; onUpdate: (id: strin
           </div>
         )}
         {showProof && order.bankProofUrl && (
-          <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setShowProof(false)}>
-            <div className="bg-white rounded-2xl p-4 max-w-xl w-full" onClick={(e) => e.stopPropagation()}>
-              <div className="flex justify-between items-center mb-3">
-                <h4 className="font-semibold">Payment Proof — {order.id}</h4>
-                <button onClick={() => setShowProof(false)}><IconClose/></button>
-              </div>
-              {order.bankProofUrl.startsWith("data:") ? (
-                <img src={order.bankProofUrl} className="w-full rounded-xl" alt="Proof"/>
-              ) : (
-                <div className="bg-[#F5F5F5] rounded-xl p-8 text-center">
-                  <div className="text-4xl mb-2">📄</div>
-                  <p className="font-mono text-xs break-all text-gray-600">{order.bankProofUrl}</p>
-                  <p className="text-xs text-gray-500 mt-2">(Cloudinary-hosted proof image)</p>
-                </div>
-              )}
-            </div>
-          </div>
+          <PaymentProofModal url={order.bankProofUrl} title={`Payment Proof — ${order.id}`} onClose={() => setShowProof(false)}/>
         )}
       </td>
     </tr>

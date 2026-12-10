@@ -1,5 +1,5 @@
 // Cloudflare Worker for the Diamond Body site (React build in dist/).
-// /api/* and /uploads/* are forwarded to the diamond-body-api Worker
+// /api/* is forwarded to the diamond-body-api Worker
 // (backend/wrangler.jsonc) through a service binding, so the browser sees one
 // domain. See backend/CLOUDFLARE.md.
 {
@@ -9,7 +9,7 @@
   "compatibility_date": "2026-11-01",
 
   // Every request runs cloudflare/frontend-worker.js first (needed for the
-  // www redirect); it passes /api/* and /uploads/* to the API and the rest to
+  // www redirect); it passes /api/* to the API and the rest to
   // these assets, where unknown paths fall back to index.html (SPA).
   "assets": {
     "directory": "./dist",

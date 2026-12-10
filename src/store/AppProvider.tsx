@@ -13,6 +13,7 @@ import { REVIEWS as SEED_REVIEWS } from "../data/products";
 import { NATIONS, type Nation } from "../data/nations";
 import { SEED_PICKUP_STATIONS, type PickupStation } from "../data/pickupStations";
 import { clearTokens } from "../api/client";
+import { useAccountCartSync } from "./useAccountCartSync";
 
 // ============================================================================
 // LOCAL PERSISTENCE — cart, wishlist, orders, reviews survive refresh
@@ -55,6 +56,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Persist everything that survives refresh
   useEffect(() => { try { localStorage.setItem(LS_CART, JSON.stringify(cart)); } catch {} }, [cart]);
   useEffect(() => { try { localStorage.setItem(LS_WISHLIST, JSON.stringify(wishlist)); } catch {} }, [wishlist]);
+
+  // Keep cart and wishlist in sync across tabs. When another tab saves, the
+  // browser fires "storage" here; adopting its value stops this tab from later
+  // saving its stale copy over the other tab's changes.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.storageArea !== localStorage) return;
+      if (e.key === LS_CART) setCart(loadCart());
+      else if (e.key === LS_WISHLIST) setWishlist(loadWishlist());
+      else if (e.key === null) { setCart(loadCart()); setWishlist(loadWishlist()); } // storage cleared
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  // Save cart and wishlist to the signed-in user's account (see the hook).
+  useAccountCartSync({ userId: user?.id ?? null, cart, setCart, wishlist, setWishlist });
+
   useEffect(() => { try { localStorage.setItem(LS_REVIEWS, JSON.stringify(reviews)); } catch {} }, [reviews]);
   useEffect(() => { try { localStorage.setItem(LS_ORDERS, JSON.stringify(orders)); } catch {} }, [orders]);
 
@@ -190,7 +208,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const handleSetUser = useCallback((u: User | null) => {
     setUser(u);
-    if (!u) clearTokens();
+    if (!u) {
+      clearTokens();
+      // Signing out removes this browser's copy; it stays saved in the account.
+      setCart([]);
+      setWishlist([]);
+    }
   }, []);
 
   const value: AppState = {

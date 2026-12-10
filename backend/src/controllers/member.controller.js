@@ -137,3 +137,91 @@ exports.adminListMembers = asyncHandler(async (req, res) => {
   ]);
   return paginated(res, items, page, limit, total);
 });
+
+// ============================================================================
+// CART & WISHLIST — saved to the account so they follow the user across
+// devices. Items are keyed by product slug. PUT replaces the whole list with
+// what the client sends; unknown or inactive products are dropped.
+// ============================================================================
+
+const MAX_CART_LINES = 100;
+const MAX_QTY = 99;
+
+async function activeSlugs(slugs) {
+  if (slugs.length === 0) return new Set();
+  const rows = await prisma.product.findMany({
+    where: { slug: { in: slugs }, isActive: true },
+    select: { slug: true },
+  });
+  return new Set(rows.map((r) => r.slug));
+}
+
+async function readCart(userId) {
+  const rows = await prisma.cartItem.findMany({
+    where: { userId },
+    orderBy: { createdAt: "asc" },
+    select: { productSlug: true, quantity: true },
+  });
+  return rows.map((r) => ({ slug: r.productSlug, quantity: r.quantity }));
+}
+
+async function readWishlist(userId) {
+  const rows = await prisma.wishlistItem.findMany({
+    where: { userId },
+    orderBy: { createdAt: "asc" },
+    select: { productSlug: true },
+  });
+  return rows.map((r) => r.productSlug);
+}
+
+// GET /members/me/cart
+exports.getMyCart = asyncHandler(async (req, res) => {
+  return success(res, { items: await readCart(req.user.id) });
+});
+
+// PUT /members/me/cart   { items: [{ slug, quantity }] }
+exports.replaceMyCart = asyncHandler(async (req, res) => {
+  const input = Array.isArray(req.body.items) ? req.body.items : [];
+  if (input.length > MAX_CART_LINES) throw ApiError.badRequest("Too many items in cart");
+
+  // One line per product; the last entry for a product wins.
+  const wanted = new Map();
+  for (const it of input) {
+    const slug = typeof it?.slug === "string" ? it.slug.trim() : "";
+    const qty = Math.min(MAX_QTY, Math.max(1, parseInt(it?.quantity, 10) || 1));
+    if (slug) wanted.set(slug, qty);
+  }
+  const valid = await activeSlugs([...wanted.keys()]);
+  const data = [...wanted]
+    .filter(([slug]) => valid.has(slug))
+    .map(([productSlug, quantity]) => ({ userId: req.user.id, productSlug, quantity }));
+
+  await prisma.$transaction([
+    prisma.cartItem.deleteMany({ where: { userId: req.user.id } }),
+    prisma.cartItem.createMany({ data }),
+  ]);
+  return success(res, { items: await readCart(req.user.id) }, "Cart saved");
+});
+
+// GET /members/me/wishlist
+exports.getMyWishlist = asyncHandler(async (req, res) => {
+  return success(res, { slugs: await readWishlist(req.user.id) });
+});
+
+// PUT /members/me/wishlist   { slugs: ["rp-complete", ...] }
+exports.replaceMyWishlist = asyncHandler(async (req, res) => {
+  const input = Array.isArray(req.body.slugs) ? req.body.slugs : [];
+  if (input.length > MAX_CART_LINES) throw ApiError.badRequest("Too many items in wishlist");
+
+  const wanted = [...new Set(input.filter((s) => typeof s === "string").map((s) => s.trim()).filter(Boolean))];
+  const valid = await activeSlugs(wanted);
+  const data = wanted
+    .filter((slug) => valid.has(slug))
+    .map((productSlug) => ({ userId: req.user.id, productSlug }));
+
+  await prisma.$transaction([
+    prisma.wishlistItem.deleteMany({ where: { userId: req.user.id } }),
+    prisma.wishlistItem.createMany({ data }),
+  ]);
+  return success(res, { slugs: await readWishlist(req.user.id) }, "Wishlist saved");
+});

@@ -8,10 +8,12 @@ const env = require("../config/env");
 const { isWorker, getBinding } = require("../config/runtime");
 const ApiError = require("../utils/ApiError");
 
-// Storage backends:
-//   - Node:               files on disk under UPLOAD_DIR, served by express.static
-//   - Cloudflare Workers: files in the R2 bucket bound as UPLOADS, served by serveUpload()
-// Either way a file's public URL is /uploads/payment-proofs/<filename>.
+// Payment proofs are private. They are stored under a key like
+// "payment-proofs/<random>.png":
+//   - Node:               on disk under UPLOAD_DIR
+//   - Cloudflare Workers: in the R2 bucket bound as UPLOADS (not public)
+// They are only ever served through GET /api/v1/payment-proofs/:id/file,
+// which checks who is asking (see paymentProof.controller.js).
 
 const uploadRoot = path.resolve(process.cwd(), env.UPLOAD_DIR);
 const proofsDir = path.join(uploadRoot, "payment-proofs");
@@ -65,6 +67,7 @@ async function persistToR2(req, _res, next) {
       httpMetadata: { contentType: req.file.mimetype },
     });
     req.file.filename = filename;
+    req.file.storageKey = `payment-proofs/${filename}`;
     delete req.file.buffer;
     next();
   } catch (err) {
@@ -72,58 +75,70 @@ async function persistToR2(req, _res, next) {
   }
 }
 
+// On Node, multer has already written the file; record its key.
+function recordDiskKey(req, _res, next) {
+  if (req.file) req.file.storageKey = `payment-proofs/${req.file.filename}`;
+  next();
+}
+
 const uploadPaymentProof = {
   single(field) {
     const parse = multerUpload.single(field);
-    return isWorker ? [parse, persistToR2] : parse;
+    return [parse, isWorker ? persistToR2 : recordDiskKey];
   },
 };
 
-/**
- * Build a public URL for a stored payment proof file.
- */
-function paymentProofPublicUrl(filename) {
-  return `/uploads/payment-proofs/${filename}`;
+// Storage key of a proof row. Rows from before private storage only have the
+// old public URL (/uploads/<key>).
+function storageKeyOf(proof) {
+  if (proof.storageKey) return proof.storageKey;
+  if (typeof proof.fileUrl === "string" && proof.fileUrl.startsWith("/uploads/")) {
+    return proof.fileUrl.slice("/uploads/".length);
+  }
+  return null;
 }
 
-function deleteFileByUrl(publicUrl) {
-  if (!publicUrl || typeof publicUrl !== "string") return;
-  if (!publicUrl.startsWith("/uploads/")) return;
+function safeDiskPath(key) {
+  const abs = path.resolve(uploadRoot, key);
+  return abs.startsWith(uploadRoot + path.sep) ? abs : null;
+}
+
+/** Read a stored file: { body: Buffer, contentType } or null if missing. */
+async function readStoredFile(key) {
+  if (!key || key.includes("..")) return null;
   if (isWorker) {
-    const key = publicUrl.replace(/^\/uploads\//, "");
-    return getBinding("UPLOADS").delete(key).catch(() => {});
+    const object = await getBinding("UPLOADS").get(key);
+    if (!object) return null;
+    return {
+      body: Buffer.from(await object.arrayBuffer()),
+      contentType: object.httpMetadata?.contentType || "application/octet-stream",
+    };
   }
-  const abs = path.resolve(process.cwd(), publicUrl.replace(/^\//, ""));
-  fs.promises.unlink(abs).catch(() => {});
+  const abs = safeDiskPath(key);
+  if (!abs) return null;
+  try {
+    return { body: await fs.promises.readFile(abs), contentType: null };
+  } catch {
+    return null;
+  }
 }
 
-/**
- * Workers only: serve GET /uploads/<key> from R2.
- */
-async function serveUpload(req, res, next) {
+/** Delete a stored file; missing files are ignored. */
+async function deleteStoredFile(key) {
+  if (!key || key.includes("..")) return;
   try {
-    // Mounted as app.get("/uploads/*"), so params[0] is the R2 key.
-    const key = req.params[0];
-    if (!key || key.includes("..")) return next();
-    const object = await getBinding("UPLOADS").get(key);
-    if (!object) return next();
-
-    const body = Buffer.from(await object.arrayBuffer());
-    res.setHeader("Content-Type", object.httpMetadata?.contentType || "application/octet-stream");
-    res.setHeader("Content-Length", body.length);
-    res.setHeader("Cache-Control", "public, max-age=86400");
-    res.setHeader("ETag", object.httpEtag);
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.end(body);
-  } catch (err) {
-    next(err);
-  }
+    if (isWorker) await getBinding("UPLOADS").delete(key);
+    else {
+      const abs = safeDiskPath(key);
+      if (abs) await fs.promises.unlink(abs);
+    }
+  } catch {}
 }
 
 module.exports = {
   uploadPaymentProof,
-  paymentProofPublicUrl,
-  deleteFileByUrl,
-  serveUpload,
+  storageKeyOf,
+  readStoredFile,
+  deleteStoredFile,
   uploadRoot,
 };

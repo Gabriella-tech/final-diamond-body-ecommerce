@@ -24,6 +24,12 @@ router.patch(
 router.get("/me/orders", c.myOrders);
 router.get("/me/orders/:id", c.myOrderDetail);
 
+// Cart & wishlist (saved to the account)
+router.get("/me/cart", c.getMyCart);
+router.put("/me/cart", body("items").isArray({ max: 100 }), validate, c.replaceMyCart);
+router.get("/me/wishlist", c.getMyWishlist);
+router.put("/me/wishlist", body("slugs").isArray({ max: 100 }), validate, c.replaceMyWishlist);
+
 // Addresses
 router.get("/me/addresses", c.listAddresses);
 router.post(

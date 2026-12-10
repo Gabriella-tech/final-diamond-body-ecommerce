@@ -16,7 +16,6 @@ const env = require("./config/env");
 const routes = require("./routes");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 const { globalLimiter } = require("./middleware/rateLimit.middleware");
-const { uploadRoot, serveUpload } = require("./services/upload.service");
 const prisma = require("./config/prisma");
 
 const app = express();
@@ -74,24 +73,8 @@ if (env.isDevelopment) {
 // ---------- Rate limiting ----------
 app.use(env.API_PREFIX, globalLimiter);
 
-// ---------- Static uploads ----------
-// Payment proofs are served publicly under /uploads/**.
-// In production you may want to swap this for S3 / Cloudinary.
-// On Cloudflare Workers they live in R2 instead of on disk.
-if (env.isWorker) {
-  app.get("/uploads/*", serveUpload);
-} else {
-  app.use(
-    "/uploads",
-    express.static(uploadRoot, {
-      maxAge: "1d",
-      etag: true,
-      setHeaders(res) {
-        res.setHeader("X-Content-Type-Options", "nosniff");
-      },
-    })
-  );
-}
+// Payment proofs are private: there is no public /uploads route. They are
+// served only by GET /api/v1/payment-proofs/:id/file after an access check.
 
 // ---------- API ----------
 // requestScope gives each request its own database client on Workers (no-op on Node).

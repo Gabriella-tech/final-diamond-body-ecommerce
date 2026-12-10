@@ -478,6 +478,15 @@ export const PRODUCTS: Product[] = [
 ];
 
     
+// The storefront identifies products by `id` (cart, wishlist, links), but the
+// server knows them by `slug` (orders, saved carts). Convert at that boundary.
+export function productSlugFromId(id: string): string | undefined {
+  return PRODUCTS.find((p) => p.id === id)?.slug;
+}
+export function productIdFromSlug(slug: string): string | undefined {
+  return PRODUCTS.find((p) => p.slug === slug)?.id;
+}
+
 export const REVIEWS: Review[] = [
   {
     id: "r1",

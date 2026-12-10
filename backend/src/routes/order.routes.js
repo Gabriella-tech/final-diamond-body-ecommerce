@@ -3,7 +3,7 @@
 const router = require("express").Router();
 const { body } = require("express-validator");
 const validate = require("../middleware/validate.middleware");
-const { requireAuth, optionalAuth } = require("../middleware/auth.middleware");
+const { optionalAuth } = require("../middleware/auth.middleware");
 const { uploadPaymentProof } = require("../services/upload.service");
 const c = require("../controllers/order.controller");
 
@@ -33,10 +33,12 @@ router.post(
   c.createOrder
 );
 
-// Upload payment proof — must be authenticated (owner) OR admin/leader
+// Upload payment proof: admins, the signed-in owner of the order, or the
+// checkout holding the order's upload pass (see authorizeProofUpload).
 router.post(
   "/:orderId/payment-proof",
-  requireAuth,
+  optionalAuth,
+  c.authorizeProofUpload,
   uploadPaymentProof.single("proof"),
   c.uploadPaymentProof
 );

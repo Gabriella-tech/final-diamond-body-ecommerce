@@ -1,6 +1,6 @@
 // Cloudflare Worker for the Diamond Body API (Express). The site itself is the
-// diamond-body-frontend Worker (../wrangler.jsonc), which forwards /api/* and
-// /uploads/* here through a service binding. See CLOUDFLARE.md.
+// diamond-body-frontend Worker (../wrangler.jsonc), which forwards /api/*
+// here through a service binding. See CLOUDFLARE.md.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "diamond-body-api",

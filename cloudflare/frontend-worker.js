@@ -1,6 +1,6 @@
 // diamond-body-frontend
 // - www.thediamondbody.com redirects to thediamondbody.com (one canonical host)
-// - /api/* and /uploads/* go to the diamond-body-api Worker unchanged
+// - /api/* goes to the diamond-body-api Worker unchanged
 // - everything else is the React build (Workers assets, SPA fallback)
 const CANONICAL_HOST = "thediamondbody.com";
 
@@ -13,7 +13,7 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
-    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) {
+    if (url.pathname.startsWith("/api/")) {
       return env.API.fetch(request);
     }
     return env.ASSETS.fetch(request);
