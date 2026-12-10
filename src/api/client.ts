@@ -2,14 +2,16 @@
 // Diamond Body — API Client (Production Hardened)
 // ============================================================================
 
-const PROD_FALLBACK = "https://the-diamond-body-backend.onrender.com/api/v1";
+// API paths already start with /api/v1, so API_BASE is an origin only.
+// - Production (Cloudflare): the API is served by the same Worker as the site,
+//   so the base is "" (same origin).
+// - Development: the Express server on localhost:5000.
+// - VITE_API_URL overrides both (e.g. https://api.example.com).
+const viteEnv = (typeof import.meta !== "undefined" && (import.meta as any).env) || {};
+export const API_BASE: string =
+  viteEnv.VITE_API_URL ?? (viteEnv.DEV ? "http://localhost:5000" : "");
 
-const API_BASE =
-  (typeof import.meta !== "undefined" && (import.meta as any).env?.VITE_API_URL) ||
-  PROD_FALLBACK ||
-  "http://localhost:5000/api/v1";
-
-console.log("[API] Using backend:", API_BASE);
+console.log("[API] Using backend:", API_BASE || window.location.origin);
 
 type ApiResponse<T = unknown> = {
   success: boolean;
@@ -77,7 +79,7 @@ export async function apiFetch<T = unknown>(
 
   if (res.status === 401 && _retry && refreshToken) {
     try {
-      const refRes = await fetch(`${API_BASE}/auth/refresh`, {
+      const refRes = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken }),

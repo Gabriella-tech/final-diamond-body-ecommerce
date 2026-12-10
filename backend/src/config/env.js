@@ -4,7 +4,11 @@
 // Environment configuration — validated & typed via a single source of truth
 // ============================================================================
 
-require("dotenv").config();
+const { isWorker } = require("./runtime");
+
+// On Cloudflare Workers, vars and secrets are already in process.env
+// (nodejs_compat), and there is no .env file to read.
+if (!isWorker) require("dotenv").config();
 
 function required(name, fallback) {
   const value = process.env[name] ?? fallback;
@@ -42,7 +46,8 @@ const env = {
     .map((s) => s.trim())
     .filter(Boolean),
 
-  DATABASE_URL: required("DATABASE_URL"),
+  // On Workers the database is reached through the HYPERDRIVE binding instead.
+  DATABASE_URL: isWorker ? optional("DATABASE_URL") : required("DATABASE_URL"),
 
   JWT_ACCESS_SECRET: required("JWT_ACCESS_SECRET"),
   JWT_REFRESH_SECRET: required("JWT_REFRESH_SECRET"),
@@ -56,6 +61,10 @@ const env = {
   UPLOAD_DIR: optional("UPLOAD_DIR", "uploads"),
   MAX_UPLOAD_SIZE_MB: num("MAX_UPLOAD_SIZE_MB", 5),
 
+  // Email over HTTP (works on Workers). When set, it is used instead of SMTP.
+  RESEND_API_KEY: optional("RESEND_API_KEY"),
+
+  // SMTP (plain Node only)
   SMTP_HOST: optional("SMTP_HOST"),
   SMTP_PORT: num("SMTP_PORT", 587),
   SMTP_SECURE: bool("SMTP_SECURE", false),
@@ -82,5 +91,6 @@ const env = {
 
 env.isProduction = env.NODE_ENV === "production";
 env.isDevelopment = env.NODE_ENV === "development";
+env.isWorker = isWorker;
 
 module.exports = env;

@@ -5,7 +5,7 @@ import { PRODUCTS } from "../data/products";
 import { NATIONS } from "../data/nations";
 import type { PickupStation, PickupStationStatus } from "../data/pickupStations";
 import { IconDownload, IconCheck, IconClose, IconPlus, IconTrash, IconLogout } from "../components/Icons";
-import { clearTokens } from "../api/client";
+import { API_BASE, clearTokens } from "../api/client";
 import { Link, useRouter } from "../router";
 import { exportOrdersExcel, type ExportScope } from "../utils/excel";
 import { BarChart, LineChart } from "../components/Charts";
@@ -28,7 +28,7 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
 
   const fetchOrdersFromBackend = async () => {
     try {
-      const base = "https://the-diamond-body-backend.onrender.com/api/v1";
+      const base = `${API_BASE}/api/v1`;
       const tok = localStorage.getItem("db_access_token");
       const headers: Record<string, string> = {};
       if (tok) headers["Authorization"] = `Bearer ${tok}`;

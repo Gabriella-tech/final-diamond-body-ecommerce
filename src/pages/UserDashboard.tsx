@@ -4,7 +4,7 @@ import { useApp, formatNGN, type Order } from "../store/store";
 import { PRODUCTS } from "../data/products";
 import { parseRoute, useRouter, Link } from "../router";
 import { IconLogout, IconTruck, IconHeart, IconUser, IconStar } from "../components/Icons";
-import { clearTokens } from "../api/client";
+import { API_BASE, clearTokens } from "../api/client";
 
 type Tab = "overview" | "orders" | "wishlist" | "addresses" | "profile";
 
@@ -31,7 +31,7 @@ export function UserDashboard() {
   useEffect(() => {
     const fetchMy = async () => {
       try {
-        const base = "https://the-diamond-body-backend.onrender.com/api/v1";
+        const base = `${API_BASE}/api/v1`;
         const tok = localStorage.getItem("db_access_token");
         const headers: Record<string, string> = {};
         if (tok) headers["Authorization"] = `Bearer ${tok}`;

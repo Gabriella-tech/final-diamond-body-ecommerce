@@ -5,7 +5,6 @@
 // The HTTP server itself is started from src/server.js.
 // ============================================================================
 
-const path = require("path");
 const express = require("express");
 const cors = require("cors");
 const helmet = require("helmet");
@@ -17,7 +16,8 @@ const env = require("./config/env");
 const routes = require("./routes");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 const { globalLimiter } = require("./middleware/rateLimit.middleware");
-const { uploadRoot } = require("./services/upload.service");
+const { uploadRoot, serveUpload } = require("./services/upload.service");
+const prisma = require("./config/prisma");
 
 const app = express();
 
@@ -61,7 +61,8 @@ app.options("*", cors(corsOptions));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 app.use(cookieParser());
-app.use(compression());
+// Cloudflare compresses responses at the edge; only compress on plain Node.
+if (!env.isWorker) app.use(compression());
 
 // ---------- Logging ----------
 if (env.isDevelopment) {
@@ -76,19 +77,25 @@ app.use(env.API_PREFIX, globalLimiter);
 // ---------- Static uploads ----------
 // Payment proofs are served publicly under /uploads/**.
 // In production you may want to swap this for S3 / Cloudinary.
-app.use(
-  "/uploads",
-  express.static(uploadRoot, {
-    maxAge: "1d",
-    etag: true,
-    setHeaders(res) {
-      res.setHeader("X-Content-Type-Options", "nosniff");
-    },
-  })
-);
+// On Cloudflare Workers they live in R2 instead of on disk.
+if (env.isWorker) {
+  app.get("/uploads/*", serveUpload);
+} else {
+  app.use(
+    "/uploads",
+    express.static(uploadRoot, {
+      maxAge: "1d",
+      etag: true,
+      setHeaders(res) {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+      },
+    })
+  );
+}
 
 // ---------- API ----------
-app.use(env.API_PREFIX, routes);
+// requestScope gives each request its own database client on Workers (no-op on Node).
+app.use(env.API_PREFIX, prisma.requestScope, routes);
 
 // ---------- Root ----------
 app.get("/", (_req, res) => {

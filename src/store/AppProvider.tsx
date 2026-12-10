@@ -69,7 +69,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5000);
         // Use raw fetch with abort signal for timeout control
-        const base = (await import("../api/client")).api.baseUrl || "http://localhost:5000/api/v1";
+        const base = (await import("../api/client")).API_BASE;
         const res = await fetch(`${base}/api/v1/auth/me`, {
           headers: { Authorization: `Bearer ${tok}` },
           signal: controller.signal,
@@ -137,8 +137,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---------- Fetch orders from backend (syncs across devices) ----------
   const refreshOrders = useCallback(async () => {
     try {
-      const base = (await import("../api/client")).api.baseUrl;
-      if (!base) return;
+      const base = (await import("../api/client")).API_BASE;
       const tok = localStorage.getItem("db_access_token");
       const headers: Record<string, string> = {};
       if (tok) headers["Authorization"] = `Bearer ${tok}`;
@@ -198,7 +197,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser: handleSetUser, addToCart, removeFromCart, updateCartQty, clearCart, toggleWishlist,
     addOrder, updateOrder, addPickupStation, updatePickupStation, deletePickupStation,
     subscribe, toast, dismissToast,
-    addReview, deleteReview, refreshOrders: refreshOrders as () => Promise<void>,
+    addReview, deleteReview, refreshOrders: async () => { await refreshOrders(); },
   };
 
   // Don't render until the initial session check completes (prevents flash)

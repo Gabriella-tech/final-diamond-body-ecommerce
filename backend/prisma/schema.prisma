@@ -4,7 +4,10 @@
 // ============================================================================
 
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  // driverAdapters lets the same client talk to Postgres through `pg` on
+  // Cloudflare Workers (via Hyperdrive). Plain Node keeps the default engine.
+  previewFeatures = ["driverAdapters"]
 }
 
 datasource db {

@@ -1,29 +1,18 @@
 "use strict";
 
-const nodemailer = require("nodemailer");
 const env = require("../config/env");
+
+// Delivery, in order of preference:
+//   1. Resend's HTTP API when RESEND_API_KEY is set (works on Cloudflare Workers)
+//   2. SMTP via nodemailer when SMTP_HOST/SMTP_USER are set (plain Node only)
+//   3. Otherwise the email is logged instead of sent (development)
 
 let transporter = null;
 
-function getTransporter() {
+function getSmtpTransporter() {
   if (transporter) return transporter;
-
-  if (!env.SMTP_HOST || !env.SMTP_USER) {
-    // Dev fallback: log emails to console instead of sending
-    transporter = {
-      sendMail: async (opts) => {
-        console.log("\n===== [DEV MAIL — not sent] =====");
-        console.log("To:      ", opts.to);
-        console.log("Subject: ", opts.subject);
-        console.log("Text:    ", opts.text);
-        console.log("=================================\n");
-        return { messageId: "dev-" + Date.now() };
-      },
-      isDevMock: true,
-    };
-    return transporter;
-  }
-
+  if (env.isWorker || !env.SMTP_HOST || !env.SMTP_USER) return null;
+  const nodemailer = require("nodemailer");
   transporter = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
@@ -33,10 +22,36 @@ function getTransporter() {
   return transporter;
 }
 
+async function sendViaResend({ from, to, subject, text, html }) {
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ from, to: [to], subject, text, html }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(`Email send failed (${res.status}): ${body.message || res.statusText}`);
+  }
+  return { messageId: body.id };
+}
+
 async function sendEmail({ to, subject, text, html }) {
-  const t = getTransporter();
   const from = `"${env.SMTP_FROM_NAME}" <${env.SMTP_FROM_EMAIL}>`;
-  return t.sendMail({ from, to, subject, text, html });
+
+  if (env.RESEND_API_KEY) return sendViaResend({ from, to, subject, text, html });
+
+  const smtp = getSmtpTransporter();
+  if (smtp) return smtp.sendMail({ from, to, subject, text, html });
+
+  console.log("\n===== [DEV MAIL — not sent] =====");
+  console.log("To:      ", to);
+  console.log("Subject: ", subject);
+  console.log("Text:    ", text);
+  console.log("=================================\n");
+  return { messageId: "dev-" + Date.now() };
 }
 
 async function sendPasswordResetEmail({ to, fullName, resetUrl }) {

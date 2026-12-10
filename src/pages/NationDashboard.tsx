@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Container, Button, Badge } from "../components/UI";
 import { useApp, formatNGN, type Order } from "../store/store";
 import { IconDownload, IconTruck, IconLogout } from "../components/Icons";
-import { clearTokens } from "../api/client";
+import { API_BASE, clearTokens } from "../api/client";
 import { Link, useRouter } from "../router";
 import { exportOrdersExcel } from "../utils/excel";
 import { BarChart, LineChart } from "../components/Charts";
@@ -53,7 +53,7 @@ export function NationDashboard() {
  useEffect(() => {
   const fetchMyOrders = async () => {
     try {
-      const base = "https://the-diamond-body-backend.onrender.com/api/v1";
+      const base = `${API_BASE}/api/v1`;
       const tok = localStorage.getItem("db_access_token");
       const headers: Record<string, string> = {};
       if (tok) headers["Authorization"] = `Bearer ${tok}`;
