@@ -9,6 +9,7 @@ const c = require("../controllers/leader.controller");
 router.use(requireAuth, requireRole("NATION_LEADER"), scopeToNation);
 
 router.get("/dashboard", c.leaderDashboard);
+router.get("/envoys", require("../controllers/network.controller").leaderEnvoys);
 
 // Members (scoped to leader's nation)
 router.get("/members", c.leaderListMembers);

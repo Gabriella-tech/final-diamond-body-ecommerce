@@ -5,6 +5,11 @@ const { success, created } = require("../utils/response");
 const prisma = require("../config/prisma");
 const ApiError = require("../utils/ApiError");
 const authService = require("../services/auth.service");
+// A nation's orders: placed through its link, by its members, or through
+// a referral ID of one of its members.
+const nationOrderWhere = (nationId) => ({
+  OR: [{ nationId }, { user: { nationId } }, { referrer: { nationId } }],
+});
 const env = require("../config/env");
 
 // ============================================================================
@@ -143,15 +148,15 @@ exports.leaderDashboard = asyncHandler(async (req, res) => {
   const nationId = req.scopedNationId;
   const [nation, memberCount, pendingMemberCount, orderCount, revenueAgg, recentOrders] = await Promise.all([
     prisma.nation.findUnique({ where: { id: nationId }, select: { id: true, code: true, name: true, slug: true } }),
-    prisma.user.count({ where: { role: "MEMBER", nationId } }),
+    prisma.user.count({ where: { role: { in: ["MEMBER", "ENVOY"] }, nationId } }),
     prisma.user.count({ where: { role: "MEMBER", nationId, status: "PENDING" } }),
-    prisma.order.count({ where: { nationId } }),
+    prisma.order.count({ where: nationOrderWhere(nationId) }),
     prisma.order.aggregate({
-      where: { nationId, paymentStatus: "PAID" },
+      where: { AND: [nationOrderWhere(nationId), { paymentStatus: "PAID" }] },
       _sum: { total: true },
     }),
     prisma.order.findMany({
-      where: { nationId },
+      where: nationOrderWhere(nationId),
       orderBy: { createdAt: "desc" },
       take: 10,
       select: {
@@ -224,7 +229,7 @@ exports.leaderSetMemberStatus = asyncHandler(async (req, res) => {
 exports.leaderListOrders = asyncHandler(async (req, res) => {
   const nationId = req.scopedNationId;
   const orders = await prisma.order.findMany({
-    where: { nationId },
+    where: nationOrderWhere(nationId),
     orderBy: { createdAt: "desc" },
     include: {
       items: true,
@@ -239,9 +244,15 @@ exports.leaderGetOrder = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const order = await prisma.order.findUnique({
     where: { id },
-    include: { items: true, paymentProofs: true, pickupStation: true },
+    include: {
+      items: true, paymentProofs: true, pickupStation: true,
+      user: { select: { nationId: true } }, referrer: { select: { nationId: true } },
+    },
   });
   if (!order) throw ApiError.notFound("Order not found");
-  if (order.nationId !== req.scopedNationId) throw ApiError.forbidden("Order is not in your nation");
+  const n = req.scopedNationId;
+  if (order.nationId !== n && order.user?.nationId !== n && order.referrer?.nationId !== n) {
+    throw ApiError.forbidden("Order is not in your nation");
+  }
   return success(res, order);
 });

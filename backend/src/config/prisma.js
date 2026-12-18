@@ -8,7 +8,12 @@ const log = env.isDevelopment ? ["warn", "error"] : ["error"];
 
 if (!isWorker) {
   // ---------- Node: one long-lived client and connection pool ----------
-  const prisma = new PrismaClient({ log });
+  // Connect through the `pg` driver (same as on Workers). Prisma's built-in
+  // engine can fail to reach serverless hosts such as Neon from some networks.
+  const { Pool } = require("pg");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const pool = new Pool({ connectionString: env.DATABASE_URL || process.env.DATABASE_URL, max: 10 });
+  const prisma = new PrismaClient({ adapter: new PrismaPg(pool), log });
 
   process.on("beforeExit", async () => {
     try { await prisma.$disconnect(); } catch {}

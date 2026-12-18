@@ -8,13 +8,34 @@ import { api } from "./client";
 import type { Product } from "../data/products";
 import type { Nation } from "../data/nations";
 import type { PickupStation } from "../data/pickupStations";
+import type { User, Role } from "../store/store";
 
 // ---------- Auth ----------
 
 export type LoginPayload = { email: string; password: string };
-export type RegisterPayload = { email: string; password: string; fullName: string; phone?: string; nationId?: string };
+export type RegisterPayload = { email: string; password: string; fullName: string; phone?: string; nationId?: string; envoyId?: string; rank?: string; referralCode?: string };
 export type AuthResult = { user: UserDto; accessToken: string; refreshToken: string };
-export type UserDto = { id: string; email: string; fullName: string; phone?: string; role: string; status: string; emailVerified: boolean; nationId?: string; createdAt: string };
+export type UserDto = {
+  id: string; email: string; fullName: string; phone?: string; role: string; status: string; emailVerified: boolean;
+  nationId?: string; nationCode?: string | null; nationName?: string | null; rank?: string | null; envoyId?: string | null;
+  referralCode?: string | null; mustChangePassword?: boolean; createdAt: string;
+};
+
+/** The storefront's user from the API's. Nations are known by code (NTN001). */
+export function toAppUser(u: UserDto): User {
+  const role: Role =
+    u.role === "NATION_LEADER" ? "nation" :
+    u.role === "ENVOY" ? "envoy" :
+    u.role === "SUPER_ADMIN" ? "super_admin" :
+    u.role === "ADMIN" ? "admin" : "customer";
+  return {
+    id: u.id, name: u.fullName, email: u.email, phone: u.phone, role,
+    emailVerified: u.emailVerified, addresses: [],
+    nationId: u.nationCode || undefined, nationName: u.nationName || undefined,
+    rank: u.rank || undefined, envoyId: u.envoyId || undefined,
+    referralCode: u.referralCode || undefined, mustChangePassword: !!u.mustChangePassword,
+  };
+}
 
 export const authService = {
   login: (body: LoginPayload) => api.post<AuthResult>("/api/v1/auth/login", body),
@@ -63,6 +84,7 @@ export type CreateOrderPayload = {
   pickupStationId?: string; shippingFee?: number; discount?: number;
   promoCode?: string; paymentMethod: "BANK_TRANSFER";
   items: { productId: string; quantity: number }[];
+  ref?: string;              // referral ID from a member's link
 };
 
 export const orderService = {
@@ -116,4 +138,38 @@ export const adminService = {
   createPickupStation: (body: Record<string, unknown>) => api.post("/api/v1/admin/pickup-stations", body),
   updatePickupStation: (id: string, body: Record<string, unknown>) => api.patch(`/api/v1/admin/pickup-stations/${id}`, body),
   deletePickupStation: (id: string) => api.delete(`/api/v1/admin/pickup-stations/${id}`),
+};
+// ---------- Diamond Project network: referrals, notifications, teams ----------
+
+export type RegistrationOptions = {
+  nations: { id: string; code: string; slug: string; name: string }[];
+  envoys: { id: string; name: string; nationId: string | null }[];
+  ranks: string[];
+};
+export type ReferralStats = {
+  referralCode: string | null; clicks: number; clicks7d: number; orders: number;
+  salesPaid: number; salesAll: number;
+  recentOrders: { id: string; orderNumber: string; customerName: string; total: string; status: string; paymentStatus: string; createdAt: string }[];
+};
+export type AppNotification = { id: string; type: string; title: string; body?: string | null; readAt?: string | null; createdAt: string };
+export type TeamMember = {
+  id: string; fullName: string; email: string; phone?: string | null; rank?: string | null; referralCode?: string | null;
+  status: string; orders: number; sales: number; salesPaid: number; clicks: number;
+};
+export type TeamReport = {
+  totals: { members: number; activeSellers: number; orders: number; sales: number; salesPaid: number; clicks: number };
+  byRank: Record<string, number>;
+  members: TeamMember[];
+};
+export type EnvoyRow = { id: string; name: string; isActive: boolean; isG8Leader: boolean; members: number; sellers: number; orders: number; sales: number; salesPaid: number };
+
+export const networkService = {
+  registrationOptions: () => api.get<RegistrationOptions>("/api/v1/network/registration-options"),
+  referralClick: (code: string, path: string) => api.post<{ counted: boolean }>("/api/v1/network/referral-click", { code, path }),
+  setReferralCode: (code: string) => api.put<{ referralCode: string }>("/api/v1/network/me/referral-code", { code }),
+  myReferrals: () => api.get<ReferralStats>("/api/v1/network/me/referrals"),
+  notifications: () => api.get<{ items: AppNotification[]; unread: number }>("/api/v1/network/me/notifications"),
+  markRead: () => api.post("/api/v1/network/me/notifications/read", {}),
+  envoyOverview: () => api.get<{ envoy: { id: string; name: string; nation: string | null } } & TeamReport>("/api/v1/network/envoy/overview"),
+  leaderEnvoys: () => api.get<EnvoyRow[]>("/api/v1/leader/envoys"),
 };

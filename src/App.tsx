@@ -16,6 +16,8 @@ import { Blog } from "./pages/Blog";
 import { Login, Register, ForgotPassword } from "./pages/Auth";
 import { UserDashboard } from "./pages/UserDashboard";
 import { NationDashboard } from "./pages/NationDashboard";
+import { EnvoyDashboard } from "./pages/EnvoyDashboard";
+import { captureReferral } from "./api/referral";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { NotFound } from "./pages/NotFound";
 import { NationLanding } from "./pages/NationLanding";
@@ -36,6 +38,8 @@ function LegacyRedirect({ to }: { to: string }) {
 
 function Routes() {
   const { path } = useRouter();
+  // Credit and report ?ref=<referral ID> links on any page.
+  useEffect(() => { captureReferral(); }, [path]);
   const { segs } = parseRoute(path);
   const root = segs[0] || "";
 
@@ -66,6 +70,7 @@ function Routes() {
   if (root === "dashboard") {
     const sub = segs[1];
     if (sub === "user") return <UserDashboard/>;
+    if (sub === "envoy") return <EnvoyDashboard/>;
     if (sub === "nation") return <NationDashboard/>;
     if (sub === "admin") return <AdminDashboard/>;
     if (sub === "super-admin") return <AdminDashboard superAdmin/>;

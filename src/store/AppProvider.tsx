@@ -87,21 +87,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 5000);
         // Use raw fetch with abort signal for timeout control
-        const base = (await import("../api/client")).API_BASE;
-        const res = await fetch(`${base}/api/v1/auth/me`, {
-          headers: { Authorization: `Bearer ${tok}` },
-          signal: controller.signal,
-        });
+        // apiFetch renews an expired access token with the refresh token, so
+        // the login survives past 15 minutes and across visits.
+        const { apiFetch } = await import("../api/client");
+        const data: any = await apiFetch(`/api/v1/auth/me`, { signal: controller.signal });
         clearTimeout(timer);
-        if (!cancelled && res.ok) {
-          const json = await res.json();
-          const u = json.data?.user;
+        if (!cancelled) {
+          const u = data?.user;
           if (u) {
-            setUser({
-              id: u.id, name: u.fullName, email: u.email, phone: u.phone,
-              role: u.role === "NATION_LEADER" ? "nation" : u.role === "SUPER_ADMIN" ? "super_admin" : u.role === "ADMIN" ? "admin" : "customer",
-              emailVerified: u.emailVerified, addresses: [], nationId: u.nationId,
-            });
+            const { toAppUser } = await import("../api/services");
+            setUser(toAppUser(u));
           }
         }
       } catch {
@@ -155,13 +150,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ---------- Fetch orders from backend (syncs across devices) ----------
   const refreshOrders = useCallback(async () => {
     try {
-      const base = (await import("../api/client")).API_BASE;
-      const tok = localStorage.getItem("db_access_token");
-      const headers: Record<string, string> = {};
-      if (tok) headers["Authorization"] = `Bearer ${tok}`;
-      const res = await fetch(`${base}/api/v1/admin/orders?limit=500`, { headers });
-      if (res.ok) {
-        const json = await res.json();
+      const { apiFetch } = await import("../api/client");
+      const data: any = await apiFetch(`/api/v1/admin/orders?limit=500`);
+      {
+        const json = { data };
         // GET /admin/orders responds with { orders, summary }
         const backendOrders: Order[] = (json.data?.orders || []).map((o: any) => ({
           id: o.id, date: o.createdAt, orderNumber: o.orderNumber,

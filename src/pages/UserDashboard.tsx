@@ -4,10 +4,11 @@ import { useApp, formatNGN, type Order } from "../store/store";
 import { PRODUCTS } from "../data/products";
 import { parseRoute, useRouter, Link } from "../router";
 import { IconLogout, IconTruck, IconHeart, IconUser, IconStar } from "../components/Icons";
-import { API_BASE, clearTokens } from "../api/client";
+import { apiFetch, clearTokens } from "../api/client";
 import { PaymentProofModal } from "../components/PaymentProofModal";
+import { ReferralPanel, NotificationsPanel, ChangePasswordPrompt, useUnreadCount } from "../components/Network";
 
-type Tab = "overview" | "orders" | "wishlist" | "addresses" | "profile";
+type Tab = "overview" | "orders" | "referrals" | "notifications" | "wishlist" | "addresses" | "profile";
 
 const statusTone = (s: string): "success" | "warning" | "info" | "default" | "error" => {
   if (["Delivered", "Paid"].includes(s)) return "success";
@@ -32,14 +33,11 @@ export function UserDashboard() {
   useEffect(() => {
     const fetchMy = async () => {
       try {
-        const base = `${API_BASE}/api/v1`;
-        const tok = localStorage.getItem("db_access_token");
-        const headers: Record<string, string> = {};
-        if (tok) headers["Authorization"] = `Bearer ${tok}`;
-        const res = await fetch(`${base}/members/me/orders?limit=200`, { headers });
-        if (res.ok) {
-          const json = await res.json();
-          setApiOrders((json.data?.items || json.data || []).map((o: any) => ({
+        // apiFetch refreshes an expired login token, so this works on every
+        // device, not only the one where the user signed in a minute ago.
+        const data: any = await apiFetch(`/api/v1/members/me/orders?limit=100`);
+        {
+          setApiOrders((data?.items || data || []).map((o: any) => ({
             id: o.id, date: o.createdAt, customerName: o.customerName,
             items: (o.items || []).map((it: any) => ({ productId: it.productId || "", name: it.name, price: Number(it.price), quantity: it.quantity })),
             total: Number(o.total), status: o.status, paymentStatus: o.paymentStatus === "PAID" ? "Paid" : "Unpaid",
@@ -55,10 +53,13 @@ export function UserDashboard() {
   // Only show orders fetched from the backend API.
   const myOrders = apiOrders;
   const myWishlist = PRODUCTS.filter((p) => wishlist.includes(p.id));
+  const unread = useUnreadCount();
 
   const tabs: { k: Tab; l: string }[] = [
     { k: "overview", l: "Overview" },
     { k: "orders", l: `Orders (${myOrders.length})` },
+    { k: "referrals", l: "My Referrals" },
+    { k: "notifications", l: `Notifications${unread ? ` (${unread})` : ""}` },
     { k: "wishlist", l: `Wishlist (${myWishlist.length})` },
     { k: "addresses", l: "Addresses" },
     { k: "profile", l: "Profile" },
@@ -108,6 +109,9 @@ export function UserDashboard() {
           </aside>
 
           <main className="space-y-6">
+            <ChangePasswordPrompt />
+            {tab === "referrals" && <ReferralPanel />}
+            {tab === "notifications" && <NotificationsPanel />}
             {tab === "overview" && (
               <div className="grid sm:grid-cols-3 gap-4">
                 <StatCard label="Total Orders" value={myOrders.length} icon={<IconTruck/>}/>

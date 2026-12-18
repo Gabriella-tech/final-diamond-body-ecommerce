@@ -10,6 +10,7 @@ const crypto = require("crypto");
 const env = require("../config/env");
 const uploadService = require("../services/upload.service");
 const tokenService = require("../services/token.service");
+const diamondProject = require("../services/diamondProject.service");
 
 const isAdmin = (user) => user && (user.role === "ADMIN" || user.role === "SUPER_ADMIN");
 
@@ -18,7 +19,6 @@ const isAdmin = (user) => user && (user.role === "ADMIN" || user.role === "SUPER
 // ============================================================================
 
 exports.createOrder = asyncHandler(async (req, res) => {
-  console.log("DEBUG: Incoming Request Body:", req.body);
   const {
     // Contact
     customerName, email, phone,
@@ -37,7 +37,17 @@ exports.createOrder = asyncHandler(async (req, res) => {
     paystackReference,
     // Items
     items,                   // [{ productId, quantity }]
+    // Referral ID of the member whose link brought the customer
+    ref,
   } = req.body;
+
+  // Resolve the referrer (ignored if unknown, or if it is the buyer's own ID)
+  let referrer = null;
+  if (ref) {
+    const code = String(ref).trim().toUpperCase();
+    referrer = await prisma.user.findUnique({ where: { referralCode: code } });
+    if (referrer && (referrer.id === req.user?.id || referrer.status !== "ACTIVE")) referrer = null;
+  }
 
   if (!Array.isArray(items) || items.length === 0) {
     throw ApiError.badRequest("Order must contain at least one item");
@@ -107,6 +117,8 @@ exports.createOrder = asyncHandler(async (req, res) => {
         nationName: nation?.name || null,
         nationSlug: nation?.slug || null,
         referralCode: referralCode || null,
+        referrerId: referrer?.id || null,
+        refCode: referrer?.referralCode || null,
         deliveryMethod,
         shippingStreet: shippingStreet || null,
         shippingCity: shippingCity || null,
@@ -134,6 +146,21 @@ exports.createOrder = asyncHandler(async (req, res) => {
     }
     return o;
   });
+
+  if (referrer) {
+    await prisma.notification.create({
+      data: {
+        userId: referrer.id, type: "REFERRAL_ORDER",
+        title: "New order through your referral ID",
+        body: `Order ${order.orderNumber} for ₦${Number(order.total).toLocaleString("en-NG")}`,
+        data: { orderId: order.id, orderNumber: order.orderNumber, total: Number(order.total) },
+      },
+    }).catch((e) => console.error("[referral] notification failed:", e.message));
+    diamondProject.recordActivity({
+      dpUserId: referrer.dpUserId, kind: "referral_order", referralCode: referrer.referralCode,
+      orderNumber: order.orderNumber, amount: Number(order.total),
+    });
+  }
 
   // Bank transfer: include a pass that lets this checkout attach the payment
   // proof to this order (needed for guests, who have no login).

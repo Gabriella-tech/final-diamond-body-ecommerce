@@ -1,6 +1,7 @@
-import { useState } from "react";
 import { Container, Button } from "../components/UI";
-import { useApp, dashboardPath, type Role } from "../store/store";
+import { useEffect, useState } from "react";
+import { useApp, dashboardPath } from "../store/store";
+import type { RegistrationOptions } from "../api/services";
 import { Link, useRouter } from "../router";
 import { IconDiamond, IconEye, IconEyeOff } from "../components/Icons";
 import { setTokens } from "../api/client";
@@ -29,23 +30,11 @@ export function Login() {
 
       setTokens(result.accessToken, result.refreshToken);
 
-      const role: Role =
-        result.user.role === "NATION_LEADER" ? "nation" :
-        result.user.role === "SUPER_ADMIN" ? "super_admin" :
-        result.user.role === "ADMIN" ? "admin" : "customer";
-
-      setUser({
-        id: result.user.id,
-        name: result.user.fullName,
-        email: result.user.email,
-        phone: result.user.phone,
-        role,
-        emailVerified: result.user.emailVerified,
-        addresses: [],
-        nationId: result.user.nationId,
-      });
-      toast({ type: "success", message: "Welcome back!" });
-      navigate(dashboardPath(role));
+      const { toAppUser } = await import("../api/services");
+      const appUser = toAppUser(result.user);
+      setUser(appUser);
+      toast({ type: "success", message: appUser.mustChangePassword ? "Welcome! Please set your own password." : "Welcome back!" });
+      navigate(dashboardPath(appUser.role));
     } catch (apiErr: any) {
       if (apiErr?.isNetworkError) {
         setErr("Cannot connect to the server. Please try again later.");
@@ -82,9 +71,16 @@ export function Login() {
 export function Register() {
   const { toast } = useApp();
   const { navigate } = useRouter();
-  const [form, setForm] = useState({ name: "", email: "", password: "", phone: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", phone: "", nationId: "", envoyId: "", rank: "", referralCode: "" });
+  const [opts, setOpts] = useState<RegistrationOptions | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
+  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    import("../api/services").then(({ networkService }) => networkService.registrationOptions()).then(setOpts).catch(() => {});
+  }, []);
+  const envoys = (opts?.envoys || []).filter((e) => !form.nationId || e.nationId === form.nationId);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +96,10 @@ export function Register() {
         password: form.password,
         fullName: form.name.trim(),
         phone: form.phone.trim() || undefined,
+        nationId: form.nationId || undefined,
+        envoyId: form.envoyId || undefined,
+        rank: form.rank || undefined,
+        referralCode: form.referralCode.trim() || undefined,
       });
       toast({ type: "success", message: "Account created! You can now sign in." });
       navigate("/login");
@@ -115,18 +115,45 @@ export function Register() {
   return (
     <AuthShell title="Join Diamond Body" subtitle="Start your wellness journey today">
       <form onSubmit={submit} className="space-y-4">
-        <Input label="Full Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} required />
-        <Input label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} required />
-        <Input label="Phone" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} required />
-        <PasswordInput label="Password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} required autoComplete="new-password" />
+        <Input label="Full Name" value={form.name} onChange={set("name")} required />
+        <Input label="Email" type="email" value={form.email} onChange={set("email")} required />
+        <Input label="Phone" value={form.phone} onChange={set("phone")} required />
+        <Select label="Nation" value={form.nationId} required
+          onChange={(v) => setForm((f) => ({ ...f, nationId: v, envoyId: "" }))}
+          options={(opts?.nations || []).map((n) => ({ value: n.id, label: n.name }))} placeholder="Select your nation" />
+        <Select label="Envoy" value={form.envoyId} onChange={set("envoyId")} required
+          options={envoys.map((e) => ({ value: e.id, label: e.name }))}
+          placeholder={form.nationId ? "Select your envoy" : "Select a nation first"} disabled={!form.nationId} />
+        <Select label="Rank" value={form.rank} onChange={set("rank")} required
+          options={(opts?.ranks || []).map((r) => ({ value: r, label: r }))} placeholder="Select your rank" />
+        <Input label="Choose your Referral ID (optional)" value={form.referralCode}
+          onChange={(v) => set("referralCode")(v.toUpperCase())} placeholder="e.g. GRACE2026" />
+        <p className="text-[10px] text-gray-500 -mt-2 ml-1">3-20 letters or numbers. Share it so purchases are credited to you. You can set it later too.</p>
+        <PasswordInput label="Password" value={form.password} onChange={set("password")} required autoComplete="new-password" />
         <p className="text-[10px] text-gray-500 -mt-2 ml-1">Min 8 characters</p>
         {err && <div className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</div>}
         <Button type="submit" className="w-full" disabled={loading}>{loading ? "Creating..." : "Create Account"}</Button>
         <p className="text-center text-sm text-gray-600">
-          Already have an account? <Link to="/login" className="text-[#4A0E16] font-semibold">Sign in</Link>
+          Already a Diamond Project member? Your account is ready: <Link to="/login" className="text-[#4A0E16] font-semibold">sign in</Link> with your email and the password <b>diamond</b>.
         </p>
       </form>
     </AuthShell>
+  );
+}
+
+function Select({ label, value, onChange, options, placeholder, required, disabled }: {
+  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[];
+  placeholder?: string; required?: boolean; disabled?: boolean;
+}) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-semibold text-gray-700 mb-1">{label}{required && " *"}</span>
+      <select value={value} required={required} disabled={disabled} onChange={(e) => onChange(e.target.value)}
+        className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#4A0E16] text-sm bg-white disabled:bg-gray-50">
+        <option value="">{placeholder || "Select"}</option>
+        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </label>
   );
 }
 

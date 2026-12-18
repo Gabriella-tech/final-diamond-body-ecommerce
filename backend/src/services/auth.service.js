@@ -19,6 +19,21 @@ async function verifyPassword(plain, hash) {
   return bcrypt.compare(String(plain), hash);
 }
 
+// Diamond Project hashes: pbkdf2$<iterations>$<base64 salt>$<base64 key>,
+// PBKDF2-SHA256. The salt is tried as raw bytes and as text.
+function verifyDiamondProjectPassword(plain, stored) {
+  if (!stored || !stored.startsWith("pbkdf2$")) return false;
+  const [, iterStr, salt, key] = stored.split("$");
+  const iterations = parseInt(iterStr, 10);
+  const expected = Buffer.from(key || "", "base64");
+  if (!iterations || expected.length === 0) return false;
+  for (const s of [Buffer.from(salt, "base64"), Buffer.from(salt, "utf8")]) {
+    const got = crypto.pbkdf2Sync(String(plain), s, iterations, expected.length, "sha256");
+    if (crypto.timingSafeEqual(got, expected)) return true;
+  }
+  return false;
+}
+
 // ---------- Public shape of a user ----------
 
 function toPublicUser(u) {
@@ -32,8 +47,28 @@ function toPublicUser(u) {
     status: u.status,
     emailVerified: u.emailVerified,
     nationId: u.nationId ?? null,
+    // The storefront knows nations by code (e.g. "NTN001"), not database id.
+    nationCode: u.nation?.code ?? null,
+    nationName: u.nation?.name ?? null,
+    rank: u.rank ?? null,
+    envoyId: u.envoyId ?? null,
+    referralCode: u.referralCode ?? null,
+    mustChangePassword: !!u.mustChangePassword,
     createdAt: u.createdAt,
   };
+}
+
+// Relations toPublicUser reads; pass as `include` when loading a user.
+const PUBLIC_USER_INCLUDE = { nation: { select: { code: true, name: true, slug: true } } };
+
+// Referral IDs: 3-20 letters, digits, - or _; stored upper-case so they are
+// matched without regard to case.
+function normalizeReferralCode(code) {
+  const c = String(code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,20}$/.test(c)) {
+    throw ApiError.badRequest("Referral ID must be 3-20 letters, numbers, - or _");
+  }
+  return c;
 }
 
 // ---------- Sessions / tokens ----------
@@ -104,9 +139,12 @@ async function revokeAllUserSessions(userId) {
 async function login({ email, password }, req) {
   const user = await prisma.user.findUnique({
     where: { email: String(email).toLowerCase().trim() },
+    include: PUBLIC_USER_INCLUDE,
   });
   if (!user) throw ApiError.unauthorized("Invalid email or password");
-  const ok = await verifyPassword(password, user.passwordHash);
+  // Their Diamond Project password works too, until they set one here.
+  const ok = await verifyPassword(password, user.passwordHash) ||
+    (user.mustChangePassword && verifyDiamondProjectPassword(password, user.dpPasswordHash));
   if (!ok) throw ApiError.unauthorized("Invalid email or password");
   if (user.status === "SUSPENDED" || user.status === "DISABLED") {
     throw ApiError.forbidden("Your account is not active. Please contact support.");
@@ -118,10 +156,32 @@ async function login({ email, password }, req) {
   return { user: toPublicUser(user), ...tokens };
 }
 
-async function registerMember({ email, password, fullName, phone, nationId }) {
+async function registerMember({ email, password, fullName, phone, nationId, envoyId, rank, referralCode }) {
   const lower = String(email).toLowerCase().trim();
   const existing = await prisma.user.findUnique({ where: { email: lower } });
   if (existing) throw ApiError.conflict("An account with that email already exists");
+
+  // Envoy (upline): must exist; it also fixes the nation.
+  let envoy = null;
+  if (envoyId) {
+    envoy = await prisma.envoy.findUnique({ where: { id: String(envoyId) } });
+    if (!envoy || !envoy.isActive) throw ApiError.badRequest("Envoy not found");
+    if (nationId && envoy.nationId && envoy.nationId !== nationId) {
+      throw ApiError.badRequest("That envoy belongs to another nation");
+    }
+    nationId = nationId || envoy.nationId || undefined;
+  }
+  if (rank) {
+    const r = await prisma.rank.findUnique({ where: { name: String(rank) } });
+    if (!r) throw ApiError.badRequest("Unknown rank");
+  }
+  let code = null;
+  if (referralCode) {
+    code = normalizeReferralCode(referralCode);
+    if (await prisma.user.findUnique({ where: { referralCode: code } })) {
+      throw ApiError.conflict("That referral ID is taken. Please choose another.");
+    }
+  }
 
   // If nationId provided, ensure it exists & active
   if (nationId) {
@@ -138,9 +198,13 @@ async function registerMember({ email, password, fullName, phone, nationId }) {
       fullName,
       phone: phone || null,
       role: "MEMBER",
-      status: nationId ? "PENDING" : "ACTIVE", // nation members require approval
+      status: "ACTIVE",
       nationId: nationId || null,
+      envoyId: envoy?.id || null,
+      rank: rank || null,
+      referralCode: code,
     },
+    include: PUBLIC_USER_INCLUDE,
   });
   return toPublicUser(user);
 }
@@ -148,10 +212,11 @@ async function registerMember({ email, password, fullName, phone, nationId }) {
 async function changePassword(userId, currentPassword, newPassword) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw ApiError.notFound("User not found");
-  const ok = await verifyPassword(currentPassword, user.passwordHash);
+  const ok = await verifyPassword(currentPassword, user.passwordHash) ||
+    (user.mustChangePassword && verifyDiamondProjectPassword(currentPassword, user.dpPasswordHash));
   if (!ok) throw ApiError.badRequest("Current password is incorrect");
   const newHash = await hashPassword(newPassword);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash: newHash } });
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: newHash, mustChangePassword: false } });
   // Invalidate all sessions on password change
   await revokeAllUserSessions(userId);
 }
@@ -190,6 +255,8 @@ async function resetPassword({ userId, token, newPassword }) {
 }
 
 module.exports = {
+  PUBLIC_USER_INCLUDE,
+  normalizeReferralCode,
   hashPassword,
   verifyPassword,
   toPublicUser,

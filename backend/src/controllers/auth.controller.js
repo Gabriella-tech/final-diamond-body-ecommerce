@@ -11,9 +11,9 @@ exports.login = asyncHandler(async (req, res) => {
 });
 
 exports.register = asyncHandler(async (req, res) => {
-  const { email, password, fullName, phone, nationId } = req.body;
-  const user = await authService.registerMember({ email, password, fullName, phone, nationId });
-  return created(res, { user }, "Registration successful. Awaiting approval if a nation was selected.");
+  const { email, password, fullName, phone, nationId, envoyId, rank, referralCode } = req.body;
+  const user = await authService.registerMember({ email, password, fullName, phone, nationId, envoyId, rank, referralCode });
+  return created(res, { user }, "Registration successful.");
 });
 
 exports.refresh = asyncHandler(async (req, res) => {

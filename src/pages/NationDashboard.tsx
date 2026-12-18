@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Container, Button, Badge } from "../components/UI";
-import { useApp, formatNGN, type Order } from "../store/store";
+import { useApp, formatNGN, type Order, type User } from "../store/store";
+import { networkService, type EnvoyRow } from "../api/services";
+import { ChangePasswordPrompt, ReferralPanel } from "../components/Network";
 import { IconTruck, IconLogout } from "../components/Icons";
-import { API_BASE, clearTokens } from "../api/client";
+import { apiFetch, clearTokens } from "../api/client";
 import { Link, useRouter } from "../router";
 import { BarChart, LineChart } from "../components/Charts";
 import { findNationById, findNationByEmail } from "../data/nations";
 
 export function NationDashboard() {
-  const { user, setUser, orders, toast, refreshOrders } = useApp();
-  const { navigate } = useRouter();
+  const { user, refreshOrders } = useApp();
 
   // Sync orders from backend on every mount (pulls orders from all devices)
   useEffect(() => { refreshOrders(); }, []);
@@ -19,8 +20,6 @@ export function NationDashboard() {
     if (user?.email) return findNationByEmail(user.email);
     return undefined;
   }, [user]);
-
-  const [filter, setFilter] = useState<"all" | "paid" | "pending">("all");
 
   if (!user || (user.role !== "nation" && user.role !== "admin" && user.role !== "super_admin")) {
     return (
@@ -41,6 +40,16 @@ export function NationDashboard() {
     );
   }
 
+  return <NationDashboardBody nation={nation} user={user} />;
+}
+
+// Rendered only once the user and nation are known, so its hooks always run
+// in the same order (the page used to crash when the session finished
+// loading after the first render).
+function NationDashboardBody({ nation, user }: { nation: NonNullable<ReturnType<typeof findNationById>>; user: User }) {
+  const { setUser, orders, toast } = useApp();
+  const { navigate } = useRouter();
+  const [filter, setFilter] = useState<"all" | "paid" | "pending">("all");
   const nationId = nation.id;
 
   // =====================================================================
@@ -51,19 +60,16 @@ export function NationDashboard() {
  useEffect(() => {
   const fetchMyOrders = async () => {
     try {
-      const base = `${API_BASE}/api/v1`;
-      const tok = localStorage.getItem("db_access_token");
-      const headers: Record<string, string> = {};
-      if (tok) headers["Authorization"] = `Bearer ${tok}`;
+      const base = `/api/v1`;
       // Leaders: /leader/orders is scoped to their nation and returns an array.
       // Admins: /admin/orders returns { orders, summary } for every nation, so keep
       // this nation's by slug (the frontend's nation ids, e.g. "NTN001", are not
       // database ids).
       const isLeader = user.role === "nation";
       const url = isLeader ? `${base}/leader/orders` : `${base}/admin/orders`;
-      const res = await fetch(url, { headers });
-      if (res.ok) {
-        const json = await res.json();
+      const data: any = await apiFetch(url);
+      {
+        const json = { data };
         const rows: any[] = isLeader
           ? (json.data || [])
           : (json.data?.orders || []).filter((o: any) => o.nationSlug === nation.slug);
@@ -143,7 +149,7 @@ const myOrders = useMemo(() => {
               <div className="text-xs uppercase tracking-wider text-white/70 mb-1">Nation Dashboard</div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold">{nation.name}</h1>
               <div className="flex flex-wrap gap-3 mt-2 text-sm text-white/80">
-                <span>Owner: <span className="font-semibold text-white">{nation.ownerName}</span></span>
+                <span>Owner: <span className="font-semibold text-white">{user.role === "nation" ? user.name : nation.ownerName}</span></span>
                 <span>•</span>
                 <span>ID: <span className="font-mono font-semibold text-white">{nation.id}</span></span>
                 <span>•</span>
@@ -160,6 +166,8 @@ const myOrders = useMemo(() => {
             </div>
           </div>
         </div>
+
+        <ChangePasswordPrompt />
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
           <StatCard label="Total Orders" value={myOrders.length}/>
@@ -180,6 +188,8 @@ const myOrders = useMemo(() => {
             {topProducts.length > 0 ? <BarChart data={topProducts} height={160}/> : <p className="text-sm text-gray-500">No products sold yet.</p>}
           </ChartCard>
         </div>
+
+        {user.role === "nation" && <NationEnvoys />}
 
         <div className="bg-white rounded-2xl border border-gray-100 p-6">
           <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-3 mb-5">
@@ -235,7 +245,45 @@ const myOrders = useMemo(() => {
             </table>
           </div>
         </div>
+
+        <div className="mt-6"><ReferralPanel /></div>
       </Container>
+    </div>
+  );
+}
+
+// Envoys of the leader's nation, with their teams' totals.
+function NationEnvoys() {
+  const [rows, setRows] = useState<EnvoyRow[] | null>(null);
+  useEffect(() => { networkService.leaderEnvoys().then(setRows).catch(() => setRows([])); }, []);
+  const total = (k: keyof EnvoyRow) => (rows || []).reduce((s, r) => s + Number(r[k] || 0), 0);
+  return (
+    <div className="bg-white rounded-2xl border border-gray-100 p-6 mb-6">
+      <h3 className="font-display text-xl font-bold mb-1">Envoys ({rows?.length ?? "…"})</h3>
+      <p className="text-sm text-gray-500 mb-4">{total("members")} members • {total("sellers")} selling • {formatNGN(total("sales"))} in team sales</p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wider text-gray-500 border-b border-gray-100">
+              <th className="py-2 pr-3">Envoy</th><th className="py-2 pr-3 text-right">Members</th><th className="py-2 pr-3 text-right">Selling</th>
+              <th className="py-2 pr-3 text-right">Orders</th><th className="py-2 pr-3 text-right">Sales</th><th className="py-2 text-right">Paid</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {(rows || []).map((r) => (
+              <tr key={r.id} className={r.isActive ? "" : "opacity-50"}>
+                <td className="py-2 pr-3 font-semibold">{r.name}{r.isG8Leader && <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-[#4A0E16] text-white">G8</span>}</td>
+                <td className="py-2 pr-3 text-right">{r.members}</td>
+                <td className="py-2 pr-3 text-right">{r.sellers}</td>
+                <td className="py-2 pr-3 text-right">{r.orders}</td>
+                <td className="py-2 pr-3 text-right font-semibold text-[#4A0E16]">{formatNGN(r.sales)}</td>
+                <td className="py-2 text-right">{formatNGN(r.salesPaid)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {rows && rows.length === 0 && <p className="text-sm text-gray-500 py-4">No envoys in this nation yet.</p>}
+      </div>
     </div>
   );
 }

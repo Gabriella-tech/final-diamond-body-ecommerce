@@ -23,6 +23,7 @@ enum UserRole {
   SUPER_ADMIN
   ADMIN
   NATION_LEADER
+  ENVOY
   MEMBER
 }
 
@@ -55,6 +56,21 @@ model User {
   approvedBy        User?      @relation("MemberApprover", fields: [approvedById], references: [id], onDelete: SetNull)
   approvedMembers   User[]     @relation("MemberApprover")
 
+  // Diamond Project link: rank, envoy (upline) and the account's id there
+  rank              String?
+  envoyId           String?
+  envoy             Envoy?     @relation("EnvoyMembers", fields: [envoyId], references: [id], onDelete: SetNull)
+  envoyProfile      Envoy?     @relation("EnvoyUser")
+  dpUserId          Int?       @unique
+  dpPasswordHash    String?    // Diamond Project password (pbkdf2$iter$salt$hash)
+  mustChangePassword Boolean   @default(false)
+
+  // Referral ID the user chose; shared as ?ref=<code>
+  referralCode      String?    @unique
+  referredOrders    Order[]    @relation("OrderReferrer")
+  referralClicks    ReferralClick[]
+  notifications     Notification[]
+
   // Relations
   addresses         Address[]
   orders            Order[]
@@ -70,6 +86,65 @@ model User {
   @@index([role])
   @@index([status])
   @@index([nationId])
+  @@index([envoyId])
+}
+
+// ============================================================================
+// DIAMOND PROJECT HIERARCHY — envoys and ranks, copied from the Diamond Project
+// ============================================================================
+
+model Envoy {
+  id          String   @id @default(uuid())
+  dpEnvoyId   Int?     @unique
+  name        String
+  nationId    String?
+  nation      Nation?  @relation(fields: [nationId], references: [id], onDelete: SetNull)
+  userId      String?  @unique
+  user        User?    @relation("EnvoyUser", fields: [userId], references: [id], onDelete: SetNull)
+  isG8Leader  Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  members     User[]   @relation("EnvoyMembers")
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([nationId])
+}
+
+model Rank {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+}
+
+// ============================================================================
+// REFERRALS & NOTIFICATIONS
+// ============================================================================
+
+model ReferralClick {
+  id          String   @id @default(uuid())
+  referrerId  String
+  referrer    User     @relation(fields: [referrerId], references: [id], onDelete: Cascade)
+  path        String?
+  visitorHash String?
+  createdAt   DateTime @default(now())
+
+  @@index([referrerId, createdAt])
+}
+
+model Notification {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String    // REFERRAL_CLICK | REFERRAL_ORDER | ...
+  title       String
+  body        String?
+  data        Json?
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ============================================================================
@@ -98,6 +173,8 @@ model Nation {
 
   // Orders placed by members of this nation
   orders         Order[]
+  envoys         Envoy[]
+  dpNationId     Int?         @unique
 
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
@@ -236,6 +313,10 @@ model Order {
 
   // Optional free-text referral code
   referralCode      String?
+  // Member whose referral link/ID brought this order
+  referrerId        String?
+  referrer          User?          @relation("OrderReferrer", fields: [referrerId], references: [id], onDelete: SetNull)
+  refCode           String?
 
   // Delivery
   deliveryMethod    DeliveryMethod @default(HOME_DELIVERY)
@@ -273,6 +354,7 @@ model Order {
   updatedAt         DateTime       @updatedAt
 
   @@index([userId])
+  @@index([referrerId])
   @@index([nationId])
   @@index([status])
   @@index([paymentStatus])

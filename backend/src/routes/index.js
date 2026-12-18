@@ -10,6 +10,7 @@ router.use("/orders", require("./order.routes"));
 router.use("/payment-proofs", require("./paymentProof.routes"));
 router.use("/members", require("./member.routes"));
 router.use("/leader", require("./leader.routes"));
+router.use("/network", require("./network.routes"));
 router.use("/admin", require("./admin.routes"));
 
 // Health check

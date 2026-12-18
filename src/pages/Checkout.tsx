@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { getReferral } from "../api/referral";
 import { useApp, cartTotal, formatNGN, type Order, type DeliveryMethod } from "../store/store";
 import { PRODUCTS, productSlugFromId } from "../data/products";
 import { DELIVERY_FEE } from "../data/pickupStations";
@@ -117,6 +118,7 @@ export function Checkout() {
         paymentMethod: "BANK_TRANSFER",
         // The server looks products up by slug, not by the storefront id.
         items: cart.map((c) => ({ productId: productSlugFromId(c.productId) ?? c.productId, quantity: c.quantity })),
+        ref: getReferral(),
       });
     } catch (apiErr: any) {
       const message = apiErr?.isNetworkError

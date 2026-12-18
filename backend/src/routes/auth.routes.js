@@ -27,6 +27,9 @@ router.post(
     body("fullName").isString().trim().isLength({ min: 2 }).withMessage("Full name required"),
     body("phone").optional().isString(),
     body("nationId").optional().isString(),
+    body("envoyId").optional().isString(),
+    body("rank").optional().isString(),
+    body("referralCode").optional().isString(),
   ],
   validate,
   c.register

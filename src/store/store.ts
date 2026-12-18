@@ -3,7 +3,7 @@ import type { Product } from "../data/products";
 import type { Nation } from "../data/nations";
 import type { PickupStation } from "../data/pickupStations";
 
-export type Role = "customer" | "nation" | "admin" | "super_admin";
+export type Role = "customer" | "envoy" | "nation" | "admin" | "super_admin";
 
 export type User = {
   id: string;
@@ -14,7 +14,11 @@ export type User = {
   emailVerified: boolean; 
   addresses: Address[];
   nationId?: string;          // for "nation" role: their own NTN id
-  referralCode?: string;      // optional, saved with customer if they used one
+  referralCode?: string;      // the member's own referral ID
+  nationName?: string;
+  rank?: string;              // Diamond Project rank
+  envoyId?: string;           // their envoy (upline)
+  mustChangePassword?: boolean; // signed in with the default password
 };
 
 export type Address = {
@@ -146,6 +150,7 @@ export function formatNGN(amount: number) {
 export function dashboardPath(role: Role) {
   switch (role) {
     case "customer": return "/dashboard/user";
+    case "envoy": return "/dashboard/envoy";
     case "nation": return "/dashboard/nation";
     case "admin": return "/dashboard/admin";
     case "super_admin": return "/dashboard/super-admin";

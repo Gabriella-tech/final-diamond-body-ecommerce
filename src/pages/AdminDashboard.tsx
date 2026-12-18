@@ -5,7 +5,7 @@ import { PRODUCTS } from "../data/products";
 import { NATIONS } from "../data/nations";
 import type { PickupStation, PickupStationStatus } from "../data/pickupStations";
 import { IconCheck, IconClose, IconPlus, IconTrash, IconLogout } from "../components/Icons";
-import { API_BASE, clearTokens } from "../api/client";
+import { apiFetch, clearTokens } from "../api/client";
 import { PaymentProofModal } from "../components/PaymentProofModal";
 import { Link, useRouter } from "../router";
 import { BarChart, LineChart } from "../components/Charts";
@@ -28,13 +28,9 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
 
   const fetchOrdersFromBackend = async () => {
     try {
-      const base = `${API_BASE}/api/v1`;
-      const tok = localStorage.getItem("db_access_token");
-      const headers: Record<string, string> = {};
-      if (tok) headers["Authorization"] = `Bearer ${tok}`;
-      const res = await fetch(`${base}/admin/orders?limit=500`, { headers });
-      if (res.ok) {
-        const json = await res.json();
+      const data: any = await apiFetch(`/api/v1/admin/orders?limit=500`);
+      {
+        const json = { data };
         // GET /admin/orders responds with { orders, summary }
         const list: Order[] = (json.data?.orders || []).map((o: any) => ({
           id: o.id, date: o.createdAt,
@@ -55,9 +51,6 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
           trackingNumber: o.trackingNumber || undefined,
         }));
         setApiOrders(list);
-      } else if (res.status === 401) {
-        clearTokens();
-        console.error("Authentication failed (401). Please log in again.");
       }
     } catch (error) {
       console.error("Error fetching orders from backend:", error);

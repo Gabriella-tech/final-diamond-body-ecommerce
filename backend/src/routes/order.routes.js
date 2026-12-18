@@ -24,6 +24,7 @@ router.post(
     body("items.*.quantity").isInt({ min: 1 }),
     body("nationSlug").optional().isString(),
     body("referralCode").optional().isString(),
+    body("ref").optional().isString(),
     body("pickupStationId").optional().isString(),
     body("shippingStreet").optional().isString(),
     body("shippingCity").optional().isString(),

@@ -114,7 +114,7 @@ export function Navbar() {
                         <div className="text-xs text-gray-500">{user.email}</div>
                       </div>
                       <Link to={dashboardPath(user.role)} className="block px-3 py-2 text-sm rounded-lg hover:bg-gray-50">My Dashboard</Link>
-                      {user.role !== "customer" && user.role !== "nation" && (
+                      {(user.role === "admin" || user.role === "super_admin") && (
                         <Link to="/dashboard/nation" className="block px-3 py-2 text-sm rounded-lg hover:bg-gray-50">Nation Dashboard</Link>
                       )}
                       {user.role === "super_admin" && (
@@ -194,7 +194,7 @@ export function Navbar() {
               {user ? (
                 <>
                   <Link to={dashboardPath(user.role)} onClick={() => setMenuOpen(false)} className="block px-4 py-3 rounded-xl hover:bg-gray-50 font-semibold">My Dashboard</Link>
-                  {user.role !== "customer" && user.role !== "nation" && (
+                  {(user.role === "admin" || user.role === "super_admin") && (
                     <Link to="/dashboard/nation" onClick={() => setMenuOpen(false)} className="block px-4 py-3 rounded-xl hover:bg-gray-50 font-semibold">Nation Dashboard</Link>
                   )}
                   {user.role === "super_admin" && (

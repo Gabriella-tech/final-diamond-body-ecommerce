@@ -21,7 +21,7 @@ async function requireAuth(req, _res, next) {
     } catch {
       return next(ApiError.unauthorized("Invalid or expired access token"));
     }
-    const user = await prisma.user.findUnique({ where: { id: decoded.sub } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.sub }, include: { nation: { select: { code: true, name: true, slug: true } } } });
     if (!user) return next(ApiError.unauthorized("User no longer exists"));
     if (user.status !== "ACTIVE") {
       return next(ApiError.forbidden("Account is not active"));
@@ -53,7 +53,7 @@ async function optionalAuth(req, res, next) {
     } catch {
       return next(ApiError.unauthorized("Invalid or expired access token"));
     }
-    const user = await prisma.user.findUnique({ where: { id: decoded.sub } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.sub }, include: { nation: { select: { code: true, name: true, slug: true } } } });
     if (user && user.status === "ACTIVE") req.user = user;
     return next();
   } catch (err) {
@@ -86,6 +86,12 @@ function scopeToNation(req, _res, next) {
   if (req.user.role === "NATION_LEADER") {
     // Find the nation they own
     prisma.nation.findUnique({ where: { leaderId: req.user.id } })
+      .then((n) => {
+        // A nation has one owner (leaderId); other leaders of the same nation
+        // (the Diamond Project has some) are scoped by their own nationId.
+        if (n) return n;
+        return req.user.nationId ? prisma.nation.findUnique({ where: { id: req.user.nationId } }) : null;
+      })
       .then((n) => {
         if (!n) return next(ApiError.forbidden("You are not assigned to any nation"));
         req.scopedNationId = n.id;

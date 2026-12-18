@@ -41,6 +41,13 @@ exports.updateMyProfile = asyncHandler(async (req, res) => {
 // GET /members/me/orders
 exports.myOrders = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req);
+  // Orders placed while logged out (or on another device without a session)
+  // carry only the email. Claim them for this account so the history is the
+  // same on every device.
+  await prisma.order.updateMany({
+    where: { userId: null, email: { equals: req.user.email, mode: "insensitive" } },
+    data: { userId: req.user.id },
+  });
   const [items, total] = await Promise.all([
     prisma.order.findMany({
       where: { userId: req.user.id },
