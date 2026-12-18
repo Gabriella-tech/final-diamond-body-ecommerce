@@ -16,7 +16,12 @@ export function NationDashboard() {
   useEffect(() => { refreshOrders(); }, []);
 
   const nation = useMemo(() => {
-    if (user?.nationId) return findNationById(user.nationId);
+    if (user?.nationId) {
+      const known = findNationById(user.nationId);
+      if (known) return known;
+      // A Nation that is not in the fixed list: use what the server sent.
+      if (user.nationName) return { id: user.nationId, slug: user.nationId.toLowerCase(), name: user.nationName, ownerName: user.name, email: user.email, phone: user.phone || "", status: "active" as const, createdAt: "" };
+    }
     if (user?.email) return findNationByEmail(user.email);
     return undefined;
   }, [user]);

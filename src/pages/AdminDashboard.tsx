@@ -58,6 +58,15 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
   };
 
   useEffect(() => { fetchOrdersFromBackend(); }, []);
+  // Real Nation owners and counts from the database, keyed by Nation code.
+  const [liveNations, setLiveNations] = useState<Record<string, any>>({});
+  useEffect(() => {
+    apiFetch(`/api/v1/admin/nations`).then((rows: any) => {
+      const map: Record<string, any> = {};
+      for (const r of rows || []) map[r.code] = r;
+      setLiveNations(map);
+    }).catch(() => {});
+  }, []);
 
   const displayOrders = apiOrders.length > 0 ? apiOrders : [];
   
@@ -214,7 +223,7 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
             {tab === "nations" && (
               <div className="bg-white rounded-2xl border border-gray-100 p-6">
                 <h3 className="font-display text-xl font-bold mb-1">Nations</h3>
-                <p className="text-xs text-gray-500 mb-5">8 locked Nations. Customers enter via the Nation URL.</p>
+                <p className="text-xs text-gray-500 mb-5">8 Nations, with their owners and member counts. Customers enter via the Nation URL.</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -228,14 +237,15 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
                     </thead>
                     <tbody>
                       {NATIONS.map((n) => {
-                        const count = displayOrders.filter((o) => o.nationId === n.id).length;
+                        const live = liveNations[n.id];
+                        const count = live?._count?.orders ?? displayOrders.filter((o) => o.nationId === n.id).length;
                         return (
                           <tr key={n.id} className="border-b border-gray-50 hover:bg-gray-50">
                             <td className="py-3 pr-3 font-mono font-semibold text-[#4A0E16]">{n.id}</td>
                             <td className="py-3 pr-3 font-semibold">{n.name}</td>
                             <td className="py-3 pr-3 hidden md:table-cell text-xs">
-                              <div>{n.ownerName}</div>
-                              <div className="text-gray-500">{n.email}</div>
+                              <div>{live ? (live.leader?.fullName || "No owner yet") : n.ownerName}</div>
+                              <div className="text-gray-500">{live ? (live.leader?.email || "") : n.email}{live?._count ? ` • ${live._count.members} members` : ""}</div>
                             </td>
                             <td className="py-3 pr-3 hidden sm:table-cell text-xs font-mono text-gray-600">/{n.slug}</td>
                             <td className="py-3 pr-3 font-bold">{count}</td>
