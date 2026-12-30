@@ -223,7 +223,7 @@ export function AdminDashboard({ superAdmin = false }: { superAdmin?: boolean })
             {tab === "nations" && (
               <div className="bg-white rounded-2xl border border-gray-100 p-6">
                 <h3 className="font-display text-xl font-bold mb-1">Nations</h3>
-                <p className="text-xs text-gray-500 mb-5">8 Nations, with their owners and member counts. Customers enter via the Nation URL.</p>
+                <p className="text-xs text-gray-500 mb-5">7 Nations, with their owners and member counts. Customers enter via the Nation URL.</p>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>

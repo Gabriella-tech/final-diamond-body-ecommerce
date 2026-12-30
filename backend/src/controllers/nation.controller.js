@@ -5,7 +5,7 @@ const { success } = require("../utils/response");
 const prisma = require("../config/prisma");
 const ApiError = require("../utils/ApiError");
 
-// Public: list the 8 nations (used by the frontend Nation landing pages)
+// Public: list the 7 nations (used by the frontend Nation landing pages)
 exports.listPublicNations = asyncHandler(async (_req, res) => {
   const nations = await prisma.nation.findMany({
     where: { status: "ACTIVE" },

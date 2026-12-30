@@ -2,7 +2,7 @@
 
 // ============================================================================
 // DIAMOND BODY — DATABASE SEED
-// Populates: 1 Super Admin, 1 Admin, 8 Nations + 8 Leaders, 7 Categories,
+// Populates: 1 Super Admin, 1 Admin, 7 Nations + 7 Leaders, 7 Categories,
 // 16 Products, 5 Pickup Stations. Idempotent (safe to run multiple times).
 // ============================================================================
 
@@ -25,7 +25,6 @@ const NATIONS = [
   { code: "NTN004", slug: "star-nation",              name: "Star Nation",              leaderName: "David Mensah",    leaderEmail: "david@diamondbody.com" },
   { code: "NTN005", slug: "legend-nation",            name: "Legend Nation",            leaderName: "Grace Okonkwo",   leaderEmail: "grace@diamondbody.com" },
   { code: "NTN006", slug: "wealth-creation-nation",   name: "Wealth Creation Nation",   leaderName: "Emeka Uzo",       leaderEmail: "emeka@diamondbody.com" },
-  { code: "NTN007", slug: "champions-nation",         name: "Champions Nation",         leaderName: "Chioma Eze",      leaderEmail: "chioma@diamondbody.com" },
   { code: "NTN008", slug: "eagle-and-diamond-nation", name: "Eagle and Diamond Nation", leaderName: "John Okafor",     leaderEmail: "john@diamondbody.com" },
 ];
 

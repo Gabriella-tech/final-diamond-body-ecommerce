@@ -1,6 +1,6 @@
 // ============================================================================
 // DIAMOND BODY — PRISMA SCHEMA
-// PostgreSQL data model for a wellness e-commerce platform with 8 Nations.
+// PostgreSQL data model for a wellness e-commerce platform with 7 Nations.
 // ============================================================================
 
 generator client {

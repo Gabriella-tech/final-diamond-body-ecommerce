@@ -277,7 +277,7 @@ function NationEnvoys() {
           <tbody className="divide-y divide-gray-100">
             {(rows || []).map((r) => (
               <tr key={r.id} className={r.isActive ? "" : "opacity-50"}>
-                <td className="py-2 pr-3 font-semibold">{r.name}{r.isG8Leader && <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-[#4A0E16] text-white">G8</span>}</td>
+                <td className="py-2 pr-3 font-semibold">{r.name}{r.isG8Leader && <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-[#4A0E16] text-white">G7</span>}</td>
                 <td className="py-2 pr-3 text-right">{r.members}</td>
                 <td className="py-2 pr-3 text-right">{r.sellers}</td>
                 <td className="py-2 pr-3 text-right">{r.orders}</td>

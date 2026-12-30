@@ -17,7 +17,7 @@ export type Nation = {
   createdAt: string;
 };
 
-// Locked roster — exactly 8 Nations.
+// Locked roster — exactly 7 Nations (Champions Nation merged into Legend Nation, Dec 2026).
 export const MAX_NATIONS = 8;
 
 // Shared demo password for every Nation owner.
@@ -30,7 +30,6 @@ export const NATIONS: Nation[] = [
   { id: "NTN004", slug: "star-nation",              name: "Star Nation",              ownerName: "David Mensah",   email: "david@diamondbody.com",    phone: "+2348011110004", status: "active", createdAt: "2026-01-05T09:15:00Z" },
   { id: "NTN005", slug: "legend-nation",            name: "Legend Nation",            ownerName: "Grace Okonkwo",  email: "grace@diamondbody.com",    phone: "+2348011110005", status: "active", createdAt: "2026-01-05T09:20:00Z" },
   { id: "NTN006", slug: "wealth-creation-nation",   name: "Wealth Creation Nation",   ownerName: "Emeka Uzo",      email: "emeka@diamondbody.com",    phone: "+2348011110006", status: "active", createdAt: "2026-01-05T09:25:00Z" },
-  { id: "NTN007", slug: "champions-nation",         name: "Champions Nation",         ownerName: "Chioma Eze",     email: "chioma@diamondbody.com",   phone: "+2348011110007", status: "active", createdAt: "2026-01-05T09:30:00Z" },
   { id: "NTN008", slug: "eagle-and-diamond-nation", name: "Eagle and Diamond Nation", ownerName: "John Okafor",    email: "john@diamondbody.com",     phone: "+2348011110008", status: "active", createdAt: "2026-01-05T09:35:00Z" },
 ];
 
